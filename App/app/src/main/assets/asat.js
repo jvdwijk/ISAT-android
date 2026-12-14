@@ -215,13 +215,20 @@ nwcompat.patches.push({
         };
         // STARS (player, 2026-12-12): black bars with the companion's night sky, drifting left
         // slowly and twinkling, dimmed with the game's fades like the blur.
-        const sky = document.createElement("canvas");
+        // 0.1.5: one small canvas per bar, redrawn 10× a second (was one full-screen canvas at
+        // 30×: about 0.5 W, more than the game itself). The drift and twinkle are slow enough.
+        const sky = document.createElement("div");
         Object.assign(sky.style, {
             position: "fixed", left: "0", top: "0", width: "100vw", height: "100vh", zIndex: "0",
             pointerEvents: "none", display: "none",
         });
         document.body.insertBefore(sky, document.body.firstChild);
-        const sctx = sky.getContext("2d");
+        const bars = [0, 1].map(() => {
+            const c = document.createElement("canvas");
+            Object.assign(c.style, { position: "absolute", top: "0", height: "100vh", display: "none" });
+            sky.appendChild(c);
+            return { c, ctx: c.getContext("2d") };
+        });
         let seed = 5;
         const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
         const stars = Array.from({ length: 160 }, () => ({
@@ -229,26 +236,43 @@ nwcompat.patches.push({
             tw: rnd() < 0.4 ? 0.55 : 0.2,
         }));
         let skyT = 0, skyLast = 0;
-        const drawSky = () => {
-            const dpr = window.devicePixelRatio || 1;
-            const w = Math.round(window.innerWidth * dpr), h = Math.round(window.innerHeight * dpr);
-            if (sky.width !== w || sky.height !== h) { sky.width = w; sky.height = h; }
-            const now = performance.now();
-            if (skyLast) skyT += Math.min(100, now - skyLast) / 1000;
-            skyLast = now;
-            const b = brightness();
-            sctx.fillStyle = "#000";
-            sctx.fillRect(0, 0, w, h);
+        // Stars live in whole-screen coordinates; each bar draws the ones over it.
+        const drawBar = (bar, x0, bw, W, H, dpr, b) => {
+            const { c, ctx: bc } = bar;
+            const w = Math.round(bw * dpr), h = Math.round(H * dpr);
+            if (w <= 0) { if (c.style.display !== "none") c.style.display = "none"; return; }
+            if (c.style.display === "none") c.style.display = "";
+            const left = x0 + "px", width = bw + "px";
+            if (c.style.left !== left) c.style.left = left;
+            if (c.style.width !== width) c.style.width = width;
+            if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+            bc.fillStyle = "#000";
+            bc.fillRect(0, 0, w, h);
             if (b <= 0) return;
             for (const s of stars) {
-                const x = (((s.x - skyT * (0.0011 + 0.0023 * s.k)) % 1) + 1) % 1;
+                const r = (0.7 + 1.2 * s.k) * dpr * 1.6;
+                const x = ((((s.x - skyT * (0.0011 + 0.0023 * s.k)) % 1) + 1) % 1) * W - x0;
+                if (x * dpr < -r || x * dpr > w + r) continue;
                 const glow = 1 - s.tw * (0.5 + 0.5 * Math.sin(skyT * s.rate + s.phase));
                 const a = Math.min(1, (0.12 + 0.4 * s.k) * glow * b);
-                sctx.fillStyle = "rgba(242,242,242," + a.toFixed(3) + ")";
-                sctx.beginPath();
-                sctx.arc(x * w, s.y * h, (0.7 + 1.2 * s.k) * dpr * 1.6, 0, 6.283);
-                sctx.fill();
+                bc.fillStyle = "rgba(242,242,242," + a.toFixed(3) + ")";
+                bc.beginPath();
+                bc.arc(x * dpr, s.y * h, r, 0, 6.283);
+                bc.fill();
             }
+        };
+        const drawSky = () => {
+            const dpr = window.devicePixelRatio || 1;
+            const W = window.innerWidth, H = window.innerHeight;
+            const g = Graphics._canvas && Graphics._canvas.getBoundingClientRect();
+            const left = g ? Math.max(0, Math.round(g.left)) : 0;
+            const right = g ? Math.max(0, Math.round(W - g.right)) : 0;
+            const now = performance.now();
+            if (skyLast) skyT += Math.min(300, now - skyLast) / 1000;
+            skyLast = now;
+            const b = brightness();
+            drawBar(bars[0], 0, left, W, H, dpr, b);
+            drawBar(bars[1], W - right, right, W, H, dpr, b);
         };
         setInterval(() => {
             try {
@@ -258,11 +282,11 @@ nwcompat.patches.push({
                 if (v !== 1) skyLast = 0;
             } catch (e) {}
         }, 1000);
-        let frame = 0;
+        let frame = 0, skyFrame = 0;
         const renderScene = SceneManager.renderScene;
         SceneManager.renderScene = function () {
             renderScene.apply(this, arguments);
-            if (sky.style.display !== "none" && frame++ % 2 === 0) { try { drawSky(); } catch (e) {} }
+            if (sky.style.display !== "none" && skyFrame++ % 6 === 0) { try { drawSky(); } catch (e) {} }
             if (bg.style.display === "none") return;
             if (++frame % 4 !== 0) return; // 15–30 copies a second is plenty for a blur
             const src = Graphics._canvas;

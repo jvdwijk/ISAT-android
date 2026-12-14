@@ -41,8 +41,8 @@ android {
         applicationId = "com.aynstars.companion"
         minSdk = 30
         targetSdk = 34
-        versionCode = 33
-        versionName = "0.1.4"
+        versionCode = 34
+        versionName = "0.1.5"
     }
 
     buildTypes {
