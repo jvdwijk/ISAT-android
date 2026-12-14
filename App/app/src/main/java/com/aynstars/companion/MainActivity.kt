@@ -1,0 +1,205 @@
+package com.aynstars.companion
+
+import android.app.ActivityOptions
+import android.content.Intent
+import android.hardware.display.DisplayManager
+import android.net.Uri
+import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** The launcher: setup when something's missing, else the ready screen; PLAY starts the game on display 0. */
+class MainActivity : ComponentActivity() {
+    /** What the bottom screen says while the launcher is open. */
+    private val hint = MutableStateFlow("")
+    private var bottom: LauncherPresentation? = null
+    private var leaving = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Opened from the launcher while the game is suspended: straight back into it.
+        if (GameActivity.resumable) {
+            launchGame()
+            return
+        }
+        Prefs(this).gameDir?.let { GameAssets.init(it) }
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Ink) {
+                    SetupScreen(
+                        onGrantStorage = {
+                            startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+                        },
+                        onPlay = ::launchGame,
+                        setHint = { hint.value = it },
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (leaving || bottom != null) return
+        val dm = getSystemService(DisplayManager::class.java)
+        val mine = display?.displayId
+        val target = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).firstOrNull { it.displayId != mine } ?: return
+        bottom = runCatching { LauncherPresentation(this, target, hint).also { it.show() } }.getOrNull()
+    }
+
+    override fun onStop() {
+        bottom?.dismiss()
+        bottom = null
+        super.onStop()
+    }
+
+    private fun launchGame() {
+        leaving = true
+        // The Thor's top screen is display 0; the companion goes to the other one.
+        val options = ActivityOptions.makeBasic().setLaunchDisplayId(0)
+        startActivity(Intent(this, GameActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options.toBundle())
+        finish()
+    }
+}
+
+private enum class Page { READY, SETTINGS }
+
+/**
+ * Checks everything by itself and offers one action per missing piece:
+ *  1. Storage access (a system switch, no root).
+ *  2. The game's www: found in shared storage; if not, with root and the game in GameNative →
+ *     "Copy from GameNative"; otherwise where to put it.
+ * Root is only asked for when the game isn't found, so a finished setup never prompts for it.
+ * Once both are fine: the ready screen (Launcher.kt).
+ */
+@Composable
+private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint: (String) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { Prefs(context) }
+    val scope = rememberCoroutineScope()
+    remember { SteamAccount.init(context) }
+
+    var storageOk by remember { mutableStateOf(Environment.isExternalStorageManager()) }
+    var gameDir by remember { mutableStateOf(prefs.gameDir ?: GameSetup.COPY_TARGET) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var searching by remember { mutableStateOf(false) }
+    var gameNative by remember { mutableStateOf(false) }
+    var copyProgress by remember { mutableStateOf<Float?>(null) }
+    var copyError by remember { mutableStateOf<String?>(null) }
+    var page by remember { mutableStateOf(Page.READY) }
+
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            storageOk = Environment.isExternalStorageManager()
+            refresh++
+        }
+    }
+
+    val dirOk = remember(gameDir, storageOk, refresh) { storageOk && GameSetup.isGameDir(gameDir) }
+    LaunchedEffect(dirOk, gameDir) { if (dirOk) prefs.gameDir = gameDir }
+
+    LaunchedEffect(storageOk, dirOk, refresh) {
+        if (!storageOk || dirOk) return@LaunchedEffect
+        searching = true
+        val found = withContext(Dispatchers.IO) { GameSetup.findGameDir() }
+        searching = false
+        if (found != null) {
+            gameDir = found
+            prefs.gameDir = found
+        } else {
+            gameNative = withContext(Dispatchers.IO) { GameSetup.hasRoot() && GameSetup.gameNativeHasGame() }
+        }
+    }
+
+    // Each visit once the game is there: saves both ways with Steam Cloud (also sends
+    // achievements), or achievements only. PLAY waits for a running save sync.
+    LaunchedEffect(dirOk, gameDir) {
+        if (!dirOk) return@LaunchedEffect
+        val local = withContext(Dispatchers.IO) { AchievementList.localAchievements(gameDir) }
+        val st = SteamAccount.state.value
+        if (SteamAccount.signedIn && st.cloudOn) SteamAccount.syncSaves(gameDir, full = true)
+        else if (SteamAccount.signedIn && local.any { it !in st.onSteam }) SteamAccount.sync(local)
+    }
+
+    LaunchedEffect(dirOk, page) {
+        setHint(
+            when {
+                !dirOk -> "Finish setup on the top screen"
+                page == Page.SETTINGS -> "Saves & Steam open on the top screen"
+                else -> "Press Ⓐ to play"
+            },
+        )
+    }
+
+    val font = remember(dirOk, gameDir) { if (dirOk) { GameAssets.init(gameDir); GameAssets.font } else null }
+    ProvideTextStyle(LocalTextStyle.current.copy(color = Ink, fontFamily = font ?: FontFamily.Monospace)) {
+        when {
+            dirOk && page == Page.SETTINGS -> SettingsPage(gameDir, onBack = { page = Page.READY })
+            dirOk -> ReadyScreen(onPlay = onPlay, onSettings = { page = Page.SETTINGS })
+            else -> SetupFrame {
+                if (!storageOk) {
+                    Text("STEP 1 OF 2 · STORAGE ACCESS", fontSize = 16.sp, letterSpacing = 2.sp)
+                    Text("The game's files live in shared storage; the app needs access to read them.", fontSize = 15.sp, color = Dim)
+                    IsatButton("ALLOW ACCESS", onClick = onGrantStorage)
+                } else {
+                    Text("STEP 2 OF 2 · GAME FILES", fontSize = 16.sp, letterSpacing = 2.sp)
+                    when {
+                        searching -> Text("Looking for In Stars and Time…", fontSize = 15.sp, color = Dim)
+                        copyProgress != null -> {
+                            Text("Copying from GameNative… ${((copyProgress ?: 0f) * 100).toInt()}%", fontSize = 15.sp)
+                            LinearProgressIndicator(progress = { copyProgress ?: 0f }, modifier = Modifier.width(400.dp), color = Ink, trackColor = Faint)
+                        }
+                        gameNative -> {
+                            Text("Found In Stars and Time in GameNative. Copy its game files (about 215 MB) to ${GameSetup.COPY_TARGET}?", fontSize = 15.sp, color = Dim)
+                            IsatButton("COPY FROM GAMENATIVE", onClick = {
+                                copyError = null
+                                copyProgress = 0f
+                                scope.launch {
+                                    val err = withContext(Dispatchers.IO) { GameSetup.copyFromGameNative { p -> copyProgress = p } }
+                                    copyProgress = null
+                                    copyError = err
+                                    if (err == null) { gameDir = GameSetup.COPY_TARGET; refresh++ }
+                                }
+                            })
+                        }
+                        else -> Text(
+                            "Copy the game's www folder (from the Steam install: In Stars And Time/www) to " +
+                                "${GameSetup.COPY_TARGET}, then come back here.",
+                            fontSize = 15.sp, color = Dim,
+                        )
+                    }
+                    copyError?.let { Text(it, fontSize = 15.sp, color = Bad) }
+                }
+            }
+        }
+    }
+}

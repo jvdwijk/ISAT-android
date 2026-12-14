@@ -1,0 +1,222 @@
+package com.aynstars.companion
+
+import android.app.Presentation
+import android.os.Bundle
+import android.view.Display
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
+import android.view.MotionEvent
+import androidx.activity.ComponentActivity
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONObject
+
+/**
+ * The bottom screen. Owned by GameActivity, so it lives exactly as long as the game is in the
+ * foreground. Contexts: BATTLE (matchups, timeline, touch commands), EXPLORE (MAP / PARTY
+ * tabs), QUIET (title screen and scenes the game plays by itself).
+ * [run] evaluates a call into asat.js on the game page.
+ */
+class CompanionPresentation(
+    private val activity: ComponentActivity,
+    display: Display,
+    private val state: StateFlow<GameState>,
+    private val map: StateFlow<MapLayout?>,
+    private val backlog: StateFlow<List<Line>>,
+    private val backlogOpen: MutableStateFlow<Boolean>,
+    private val run: (String) -> Unit,
+) : Presentation(activity, display) {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val view = ComposeView(context).apply {
+            setViewTreeLifecycleOwner(activity)
+            setViewTreeSavedStateRegistryOwner(activity)
+            setContent {
+                ProvideTextStyle(LocalTextStyle.current.copy(color = Ink, fontFamily = GameAssets.font ?: FontFamily.Monospace)) {
+                    CompanionScreen(state, map, backlog, backlogOpen, run)
+                }
+            }
+        }
+        setContentView(view)
+    }
+
+    // Touching the bottom screen moves Android's input focus to this display. Hand the
+    // controller (and Back) to the game activity so it keeps working after a tap here; the
+    // system back gesture (virtual-keyboard BACK) is dropped (Omori Dual Space finding).
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && event.deviceId == KeyCharacterMap.VIRTUAL_KEYBOARD) return true
+        return activity.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+        activity.dispatchGenericMotionEvent(event) || super.dispatchGenericMotionEvent(event)
+}
+
+private enum class Context { BACKLOG, QUIET, SCENE_DIALOGUE, BATTLE, EXPLORE }
+private enum class Tab(val label: String) { MAP("MAP"), PARTY("PARTY") }
+
+@Composable
+private fun CompanionScreen(
+    stateFlow: StateFlow<GameState>,
+    mapFlow: StateFlow<MapLayout?>,
+    backlogFlow: StateFlow<List<Line>>,
+    backlogOpen: MutableStateFlow<Boolean>,
+    run: (String) -> Unit,
+) {
+    val s by stateFlow.collectAsState()
+    val map by mapFlow.collectAsState()
+    val lines by backlogFlow.collectAsState()
+    val showBacklog by backlogOpen.collectAsState()
+
+    // Story scenes: quiet after the scene has run 1.2 s, back 0.8 s after it ends, so short
+    // events don't flash the screen.
+    var quietStory by remember { mutableStateOf(false) }
+    LaunchedEffect(s.story) {
+        delay(if (s.story) 1200 else 800)
+        quietStory = s.story
+    }
+    // A battle starting closes the dialogue backlog (player, 2026-12-10: it stayed open, so the
+    // screen's switch to the battle went unnoticed). Select still opens it during the battle.
+    LaunchedEffect(s.inBattle) { if (s.inBattle) backlogOpen.value = false }
+    val battle = s.battle
+    // During Scenes (OPTIONS): 0 MAP keeps the map, 1 STAR, 2 DIALOGUE (the scene's lines so far).
+    val scene = quietStory && s.opts.scenes != 0
+    val context = when {
+        showBacklog -> Context.BACKLOG
+        battle != null -> Context.BATTLE
+        !s.inGame || s.inBattle -> Context.QUIET // inBattle without data: battle still loading
+        scene && s.opts.scenes == 2 -> Context.SCENE_DIALOGUE
+        scene -> Context.QUIET
+        else -> Context.EXPLORE
+    }
+    var tab by rememberSaveable { mutableStateOf(Tab.MAP) }
+
+    // Dim When Idle (OPTIONS → Thor): no activity for that many minutes → this screen goes dark
+    // (Omori Dual Space's). Activity = a touch here or any button in the game (s.activeAt). Not in
+    // battle or the backlog, where the player uses it. A new context or an unlock card wakes it;
+    // a touch wakes it without reaching what's underneath.
+    var lastTouch by remember { mutableStateOf(System.currentTimeMillis()) }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(s.dimIdle) {
+        while (s.dimIdle > 0) { now = System.currentTimeMillis(); delay(1000) }
+    }
+    LaunchedEffect(context, s.achUnlock?.seq) { lastTouch = System.currentTimeMillis() }
+    val dimmed = s.dimIdle > 0 && context != Context.BATTLE && context != Context.BACKLOG &&
+        now - maxOf(lastTouch, s.activeAt) > s.dimIdle * 60_000L
+    val dimAlpha by animateFloatAsState(if (dimmed) DIM_ALPHA else 0f, tween(if (dimmed) 1500 else 200), label = "dim")
+
+    Box(
+        Modifier.fillMaxSize().background(Night).pointerInput(dimmed) {
+            awaitPointerEventScope {
+                while (true) {
+                    val e = awaitPointerEvent(PointerEventPass.Initial)
+                    lastTouch = System.currentTimeMillis()
+                    now = lastTouch
+                    if (dimmed) e.changes.forEach { it.consume() }
+                }
+            }
+        },
+    ) {
+        StarField(alpha = if (context == Context.QUIET) 1f else 0.5f, moving = context == Context.QUIET && !dimmed)
+        AnimatedContent(
+            targetState = context,
+            transitionSpec = { fadeIn(tween(350)) togetherWith fadeOut(tween(350)) },
+            label = "context",
+        ) { c ->
+            when (c) {
+                Context.QUIET -> QuietScreen()
+                Context.BACKLOG -> DialogueScreen(lines, "DIALOGUE", close = { backlogOpen.value = false })
+                Context.SCENE_DIALOGUE -> DialogueScreen(lines, null, null)
+                Context.BATTLE -> if (battle != null) BattleScreen(
+                    battle,
+                    tapRow = { kind, i -> run("asat.tapRow(${JSONObject.quote(kind)}, $i)") },
+                    back = { run("asat.tapBack()") },
+                ) else QuietScreen()
+                Context.EXPLORE -> Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        for (t in Tab.entries) {
+                            val on = t == tab
+                            Text(
+                                (if (on) "✦ " else "  ") + t.label,
+                                color = if (on) Ink else Dim, fontSize = 15.sp,
+                                modifier = Modifier.clickable { tab = t }.padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                    }
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        when (tab) {
+                            Tab.MAP -> Panel(Modifier.fillMaxSize(), padding = 4.dp) { MapPanel(map?.takeIf { it.id == s.mapId }, s.player, if (s.opts.markers) s.marks else emptyList()) }
+                            Tab.PARTY -> PartyPanel(
+                                s,
+                                preview = { a, slot, k, id -> run("asat.previewEquip($a, $slot, ${JSONObject.quote(k)}, $id)") },
+                                equip = { a, slot, k, id -> run("asat.equip($a, $slot, ${JSONObject.quote(k)}, $id)") },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // A fresh unlock: a card over whatever shows (the game sends it for 8 s).
+        val u = s.achUnlock
+        if (u != null) androidx.compose.runtime.key(u.seq) { AchievementCard(u) }
+        if (dimAlpha > 0f) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = dimAlpha)))
+    }
+}
+
+/** Dim When Idle: how dark the screen gets (not fully black, so it still looks on). */
+private const val DIM_ALPHA = 0.85f
+
+/** Calm screen: title, and scenes the game plays by itself (comfort item). */
+@Composable
+private fun QuietScreen() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("✦", fontSize = 54.sp, color = Ink.copy(alpha = 0.85f))
+            Spacer(Modifier.height(10.dp))
+            Text("IN STARS AND TIME", fontSize = 14.sp, color = Dim, letterSpacing = 4.sp)
+            Spacer(Modifier.width(1.dp))
+        }
+    }
+}

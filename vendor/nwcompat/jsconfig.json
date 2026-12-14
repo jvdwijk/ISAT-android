@@ -1,0 +1,10 @@
+{
+    "compilerOptions": {
+        "baseUrl": ".",
+        "paths": {
+            "@nwcompat": ["intellisense.d.ts"]
+        },
+        "typeRoots": ["intellisense.d.ts"],
+        "skipLibCheck": false
+    }
+}

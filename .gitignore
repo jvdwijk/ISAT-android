@@ -1,0 +1,25 @@
+# Gradle / Android build output
+.gradle/
+build/
+App/app/build/
+App/local.properties
+*.apk
+*.aab
+
+# Signing keys
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS / tools
+.DS_Store
+Thumbs.db
+node_modules/
+*.log
+
+# Game files never go in the repo (copied from the device at runtime)
+www/

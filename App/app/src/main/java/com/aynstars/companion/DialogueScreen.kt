@@ -1,0 +1,211 @@
+package com.aynstars.companion
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * Dialogue the player has read (asat.js 3d), drawn like the game's own message box (player,
+ * 2026-12-10: the plain list was hectic; Omori Dual Space's framed boxes read better):
+ *  - lines in a row from the same speaker share one box with one name tag (no name repeated
+ *    on every line), the portrait beside it;
+ *  - newest box on top, white frame; older ones grey and a little dimmer;
+ *  - narration / thoughts (no speaker, no portrait): a box with a faint frame.
+ * [title] null = scene view (only the current conversation, no header); otherwise the full
+ * backlog with a header and CLOSE.
+ */
+@Composable
+fun DialogueScreen(lines: List<Line>, title: String?, close: (() -> Unit)?) {
+    val shown = if (title == null) {
+        val conv = lines.lastOrNull()?.conv
+        lines.filter { it.conv == conv }
+    } else lines
+    val groups = group(shown)
+    val list = rememberLazyListState()
+    LaunchedEffect(lines.lastOrNull()?.id) { list.scrollToItem(0) }
+    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (title != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Panel(padding = 8.dp) { Text(title, fontSize = 15.sp) }
+                Spacer(Modifier.weight(1f))
+                if (close != null) {
+                    Panel(onClick = close, padding = 8.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("CLOSE", fontSize = 15.sp)
+                            Text("  (SELECT)", fontSize = 11.sp, color = Dim)
+                        }
+                    }
+                }
+            }
+        }
+        if (groups.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(if (title == null) "✦" else "Nothing read yet.", color = Dim, fontSize = if (title == null) 40.sp else 14.sp)
+            }
+            return@Column
+        }
+        LazyColumn(Modifier.fillMaxSize(), state = list, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Keyed by the box's FIRST line: it stays the same while the speaker adds lines (keying by
+            // the last line re-created the box on every new line: a flash, player 2026-12-12).
+            items(groups.size, key = { groups[it].lines.first().id }) { i ->
+                val g = groups[i]
+                val older = groups.getOrNull(i + 1)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    GroupBox(g, newest = i == 0)
+                    if (older != null && older.conv != g.conv) Divider()
+                }
+            }
+        }
+    }
+}
+
+/** Consecutive lines from one speaker (same name and portrait set) in one conversation. */
+private class Group(val conv: String, val speaker: String, val face: String, val lines: List<Line>, val self: Boolean = false)
+
+/**
+ * Who a face belongs to: a bust's one-letter code, or for a face sheet ("xxx_battle_1#5") the
+ * sheet plus its character (two rows of 4 cells each), so each character gets their own box.
+ */
+private fun faceSet(face: String): String {
+    val cell = face.substringAfter('#', "").toIntOrNull() ?: return face.substringBefore('_')
+    return face.substringBefore('#') + "#" + cell / 8
+}
+
+/** Newest group first (GroupBox also shows a group's lines newest first). */
+private fun group(lines: List<Line>): List<Group> {
+    val out = ArrayList<Group>()
+    var cur = ArrayList<Line>()
+    fun flush() {
+        if (cur.isEmpty()) return
+        val last = cur.last()
+        // A group may hold Siffrin's answers too: speaker and portrait come from his own lines.
+        val spoken = cur.lastOrNull { !it.choice } ?: last
+        out += Group(last.conv, spoken.speaker, spoken.face.ifEmpty { last.face }, cur, cur.any { it.self })
+        cur = ArrayList()
+    }
+    for (l in lines) {
+        val p = cur.lastOrNull()
+        val sameSpeaker = p != null && p.conv == l.conv && p.speaker == l.speaker && faceSet(p.face) == faceSet(l.face) &&
+            (l.speaker.isNotEmpty() || l.face.isNotEmpty()) && !p.choice && !l.choice
+        // An answer right after Siffrin's own lines goes into his box, one portrait for both
+        // (player, 2026-12-14: the portrait showed twice); so do his lines right after it.
+        val intoSelf = p != null && p.conv == l.conv && cur.any { it.self } && (l.choice || l.self)
+        if (!sameSpeaker && !intoSelf) flush()
+        cur += l
+    }
+    flush()
+    return out.asReversed()
+}
+
+@Composable
+private fun GroupBox(g: Group, newest: Boolean) {
+    // (The condition tag strip also lives in asat.js; this catches answers recorded before 0.0.20.)
+    if (g.lines.all { it.choice }) { ChoiceBox(answerText(g.lines.first().text), g.lines.first().face, newest); return }
+    // Siffrin's box reads from the right, like his side (player, 2026-12-14).
+    val align = if (g.self) TextAlign.End else TextAlign.Start
+    val frame = if (newest) Ink else Ink.copy(alpha = 0.45f)
+    val text = if (newest) Ink else Ink.copy(alpha = 0.78f)
+    val narration = g.speaker.isEmpty() && g.face.isEmpty()
+    // The player character (Siffrin) on the right, portrait and name too (player, 2026-12-14),
+    // like the own side of a chat; everyone else on the left.
+    val portrait: @Composable () -> Unit = {
+        if (g.face.isNotEmpty()) Box(Modifier.background(Night).border(2.dp, frame).padding(2.dp)) { GameFace(g.face, 64.dp) }
+    }
+    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!g.self) portrait()
+        Column(Modifier.weight(1f), horizontalAlignment = if (g.self) Alignment.End else Alignment.Start) {
+            if (g.speaker.isNotEmpty()) {
+                // The name tag: its own small box on the message's top-left, like the game's name box,
+                // with the speaker's icon in front when the game drew one there.
+                val icon = g.lines.firstOrNull { it.icon > 0 }?.icon ?: 0
+                Row(
+                    Modifier.padding(start = 8.dp, end = 8.dp).background(Night).border(2.dp, frame)
+                        .padding(start = if (icon > 0) 6.dp else 10.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (icon > 0) GameIcon(icon, 20.dp)
+                    Text(g.speaker.uppercase(), fontSize = 13.sp, color = text, letterSpacing = 1.sp)
+                }
+            }
+            Column(
+                Modifier.fillMaxWidth().background(Night)
+                    .border(if (narration) 1.dp else 2.dp, if (narration) Ink.copy(alpha = 0.3f) else frame)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = if (g.self) Alignment.End else Alignment.Start,
+            ) {
+                // Newest line on top inside a box too, like the boxes themselves (player, 2026-12-13).
+                for (l in g.lines.asReversed()) {
+                    if (l.choice) {
+                        // An answer inside Siffrin's box: green, no label or quotes (player, 2026-12-14).
+                        Text("▸ " + answerText(l.text), fontSize = 16.sp, lineHeight = 23.sp, textAlign = align,
+                            color = Good.copy(alpha = if (newest) 1f else 0.78f))
+                    } else {
+                        Text(l.text, fontSize = 16.sp, lineHeight = 23.sp, textAlign = align,
+                            color = if (narration) text.copy(alpha = text.alpha * 0.85f) else text)
+                    }
+                }
+            }
+        }
+        if (g.self) portrait()
+    }
+}
+
+/**
+ * A picked answer as shown: no ALOE condition tag (also stripped in asat.js; this catches older
+ * lines) and no quotes around it (player, 2026-12-14).
+ */
+private fun answerText(raw: String): String {
+    val t = raw.replace(Regex("<<[\\s\\S]*?>>"), "").trim()
+    return t.removeSurrounding("\"").removeSurrounding("“", "”").trim()
+}
+
+/** The answer the player picked (player, 2026-12-12: the talk that follows is about it): on the right. */
+@Composable
+private fun ChoiceBox(text: String, face: String, newest: Boolean) {
+    // With the portrait the game showed during the choice (Siffrin's, 2026-12-14), on the right.
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.Bottom) {
+        Column(horizontalAlignment = Alignment.End, modifier = Modifier.fillMaxWidth(0.8f)) {
+            Text(
+                "▸ $text", fontSize = 16.sp, lineHeight = 23.sp, color = if (newest) Ink else Ink.copy(alpha = 0.78f),
+                modifier = Modifier.background(Night).border(2.dp, Good.copy(alpha = if (newest) 0.9f else 0.5f))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            )
+        }
+        if (face.isNotEmpty()) {
+            Box(Modifier.background(Night).border(2.dp, Good.copy(alpha = if (newest) 0.9f else 0.5f)).padding(2.dp)) { GameFace(face, 64.dp) }
+        }
+    }
+}
+
+/** Between two conversations: a short dotted line, quiet. */
+@Composable
+private fun Divider() {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.Center) {
+        repeat(14) {
+            Box(Modifier.width(4.dp).height(2.dp).background(Faint))
+            Spacer(Modifier.width(8.dp))
+        }
+    }
+}
