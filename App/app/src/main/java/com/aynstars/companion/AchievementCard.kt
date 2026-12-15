@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * A new achievement, dropped in over whatever the 2nd screen shows (Omori Dual Space's deed
- * card): icon, name, description, and where it stands with Steam. Leaves after 6 s.
+ * card): icon, name, description, and a hint when not signed in to Steam. Leaves after 6 s.
  */
 @Composable
 fun AchievementCard(u: AchUnlock) {
@@ -61,14 +61,7 @@ fun AchievementCard(u: AchUnlock) {
                     Text("ACHIEVEMENT UNLOCKED", color = Dim, fontSize = 11.sp, letterSpacing = 2.sp)
                     Text(u.name, fontSize = 17.sp)
                     if (u.desc.isNotBlank()) Text(u.desc, color = Dim, fontSize = 13.sp)
-                    Text(
-                        when (u.steam) {
-                            0 -> "Going to Steam"
-                            1 -> "Already on your Steam account"
-                            else -> "Not sent to Steam: sign in on the setup screen"
-                        },
-                        color = if (u.steam == 2) Dim else Good, fontSize = 11.sp,
-                    )
+                    if (u.steam == 2) Text("Not sent to Steam: sign in on the setup screen", color = Dim, fontSize = 11.sp)
                 }
             }
         }

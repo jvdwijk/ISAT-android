@@ -114,6 +114,9 @@ try {
     const gw = require("./greenworks");
     const add = (name, fn) => { if (typeof gw[name] !== "function") gw[name] = fn; };
     add("getSteamId", () => ({ screenName: "Thor", steamId: "0", accountId: 0, isValid: () => true }));
+    // Checked by OrangeGreenworks before every unlock; missing until 0.1.6, so each unlock threw
+    // (YEP_CoreEngine only logs script call errors) and nothing was ever recorded.
+    add("isSteamRunning", () => true);
     add("getCurrentUILanguage", () => "english");
     add("getCurrentGameLanguage", () => "english");
     add("isGameOverlayEnabled", () => false);
@@ -135,8 +138,7 @@ try {
     add("clearAchievement", (id, ok) => { if (ok) ok(); });
     if (!gw.FriendFlags) gw.FriendFlags = { None: 0, Immediate: 4, All: 0xffff };
     // Unlocks (4a): one the Steam account already has is recorded quietly; a new one gets
-    // nwcompat's popup (with Steam's name and icon when known), a card on the 2nd screen, a
-    // rumble, and goes to Steam when the player signed in there.
+    // a card on the 2nd screen (with Steam's name and icon when known), a rumble, and goes to Steam when the player signed in there.
     const activate = gw.activateAchievement;
     gw.activateAchievement = function (id, ok, err) {
         const saved = window.nwcompat && nwcompat.savedData && nwcompat.savedData.achievements;
@@ -150,9 +152,7 @@ try {
             if (ok) ok(true);
             return;
         }
-        asat.popupItem = item || null;
-        let r;
-        try { r = activate.apply(this, arguments); } finally { asat.popupItem = null; }
+        const r = activate.apply(this, arguments);
         if (saved[id] === true) {
             asat.achUnlock = {
                 seq: (asat.achUnlock ? asat.achUnlock.seq : 0) + 1, at: Date.now(),
@@ -167,18 +167,14 @@ try {
 } catch (e) {
     console.warn("asat: greenworks shim not extended", e);
 }
-// nwcompat's popup with Steam's name, description and icon while an unlock is being shown
-// (nwcompat's own list has placeholder icons for most of ISAT's achievements).
-if (window.nwcompat && typeof nwcompat.createAchievementElement === "function") {
-    const makePopup = nwcompat.createAchievementElement;
+// No popup on the top screen (player, 2026-12-15): the card on the 2nd screen is enough.
+// nwcompat still adds an element and removes it by id after 5 s, so hand it an empty, hidden one.
+if (window.nwcompat) {
     nwcompat.createAchievementElement = function (name, description, icon, id) {
-        const it = asat.popupItem;
-        if (it) {
-            name = it.name || name;
-            description = it.desc || description;
-            if (it.icon) icon = "asat-ach/" + it.icon;
-        }
-        return makePopup.call(this, name, description, icon, id);
+        const el = document.createElement("div");
+        el.id = id;
+        el.style.display = "none";
+        return el;
     };
 }
 
