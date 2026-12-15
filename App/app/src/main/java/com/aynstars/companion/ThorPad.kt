@@ -137,10 +137,10 @@ class ThorPad {
             KeyEvent.KEYCODE_BUTTON_L1 -> 4
             KeyEvent.KEYCODE_BUTTON_R1 -> 5
             KeyEvent.KEYCODE_BUTTON_L2 -> 6
-            // RPG Maker MV's default mapper has no button 9. Start acts like B (cancel opens the
-            // menu on the map and closes it again; "menu" alone wouldn't close it). ISAT's
-            // GamepadConfig lets the player remap 0–7 in game; Start stays outside that.
-            KeyEvent.KEYCODE_BUTTON_START -> 1
+            // ISAT maps button 9 to "escape", which MV counts as "menu" and "cancel" both: Start
+            // opens the menu on the map and closes it again. (Until 0.1.9 it was sent as B, and
+            // ISAT's map only opens the menu on "menu", so Start could only close it.)
+            KeyEvent.KEYCODE_BUTTON_START -> 9
             KeyEvent.KEYCODE_BUTTON_THUMBL -> 10
             KeyEvent.KEYCODE_BUTTON_THUMBR -> 11
             KeyEvent.KEYCODE_DPAD_UP -> UP

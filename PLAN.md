@@ -8,7 +8,7 @@ Compose `Presentation` on the bottom screen.
 
 - **Name:** "Ayn Stars And Time" (folder name). Package `com.aynstars.companion`, code names
   `asat` (JS object `asat`, native bridge `asatNative`, patch file `assets/asat.js`).
-- **Status (2026-12-15): 0.1.5, versionCode 34.** (0.1.5: cheaper STARS side bars, see "Performance and the 60 fps cap". 0.1.4: launcher name is now "ISAT-android" (player's pick; the folder, package and in-app texts keep the old name); git repo started by the player, root .gitignore added. 0.1.3: 60 fps draw cap, about 30% less power; see "Performance and the 60 fps cap". 0.1.2: answers without quotes or "YOU CHOSE" label; Siffrin's box text right-aligned. 0.1.1: an answer right after Siffrin's lines goes into his box, one portrait (player: it showed twice). 0.1.0: Siffrin's lines on the right (name + portrait), his portrait beside chosen answers, Side Bars default STARS; see "0.1.0". 0.0.28: title Quit closes the app, sleep pauses the music, bust-only portraits, answers after hidden choices; see "0.0.28 fixes". 0.0.24–0.0.27: battle screen rework, see "Battle layout = the game's". 0.0.23: face-sheet portraits in the dialogue view are cropped to the one face the game showed, see "Face sheets". 0.0.22: dialogue boxes show a speaker's newest line on top, like the box order; chosen answers drop ALOE_ConditionalChoices' `<<condition>>` tags. 0.0.20/0.0.21: see their sections below.) (0.0.16: bottom-screen stars drift and twinkle on quiet screens; 0.0.17: Side Bars BLACK became STARS, the same sky in the bars, dimmed with game fades; 0.0.18–0.0.19: new launcher, see "Launcher redesign".) Features 1–5 + comfort items (0.0.2–0.0.3),
+- **Status (2026-12-15): 0.1.10, versionCode 39.** (0.1.10: Start opens the menu too, sent as the game's own button 9 "escape" instead of B. 0.1.8/0.1.9: in-game status + play time on Steam, see "In-game on Steam"; "Going to Steam" line gone from the achievement card. 0.1.7: new achievements show only the 2nd-screen card, no popup on top. 0.1.6: achievement unlocks fixed, see "Achievement unlocks never fired". 0.1.5: cheaper STARS side bars, see "Performance and the 60 fps cap". 0.1.4: launcher name is now "ISAT-android" (player's pick; the folder, package and in-app texts keep the old name); git repo started by the player, root .gitignore added. 0.1.3: 60 fps draw cap, about 30% less power; see "Performance and the 60 fps cap". 0.1.2: answers without quotes or "YOU CHOSE" label; Siffrin's box text right-aligned. 0.1.1: an answer right after Siffrin's lines goes into his box, one portrait (player: it showed twice). 0.1.0: Siffrin's lines on the right (name + portrait), his portrait beside chosen answers, Side Bars default STARS; see "0.1.0". 0.0.28: title Quit closes the app, sleep pauses the music, bust-only portraits, answers after hidden choices; see "0.0.28 fixes". 0.0.24–0.0.27: battle screen rework, see "Battle layout = the game's". 0.0.23: face-sheet portraits in the dialogue view are cropped to the one face the game showed, see "Face sheets". 0.0.22: dialogue boxes show a speaker's newest line on top, like the box order; chosen answers drop ALOE_ConditionalChoices' `<<condition>>` tags. 0.0.20/0.0.21: see their sections below.) (0.0.16: bottom-screen stars drift and twinkle on quiet screens; 0.0.17: Side Bars BLACK became STARS, the same sky in the bars, dimmed with game fades; 0.0.18–0.0.19: new launcher, see "Launcher redesign".) Features 1–5 + comfort items (0.0.2–0.0.3),
   opening-scene fix (0.0.4), Omori Dual Space ports (0.0.5) + test fixes (0.0.6): tested by
   Claude on the device. 0.0.7/0.0.8 (achievements, rumble, side bars, dim when idle):
   device-tested by Claude on the title screen (section 3). 0.0.9/0.0.10: Steam Cloud saves, upload
@@ -362,6 +362,7 @@ Player's first real play session; the player's saves are past the tutorial (5 fi
   Space 0.5.53.
 
 ### Later / nice to have (player, 2026-12-07: written down, not now)
+- **Battery cost of the in-game Steam connection** (player, 2026-12-15): same map, 45 s per run, SHOW AS PLAYING on vs off, with the method from "Performance and the 60 fps cap" (system power = USB in minus battery current × voltage).
 - **Foe journal tab:** every foe met in this save with its hand-sign weaknesses, to plan
   before a fight. Only foes the save has seen.
 - **Battle extras:** a card when a foe hits a party member; victory text on the 2nd screen.
@@ -486,6 +487,25 @@ names there are spoilers: don't paste them into the UI.
 - Side bars (2026-12-15, map, 45 s each, Side Bars forced in memory): nothing drawn 3.6 W / 9% GPU; BLUR 4.1 W / 14%; STARS 4.2 W / 9%. STARS redrew one full-screen canvas 30×/s.
 - 0.1.5: STARS draws on one small canvas per bar (sized from Graphics._canvas's rect), 10×/s. Same map: 3.8 W / 9% GPU. Device screenshot: stars in both bars.
 - Steam Cloud PC → Thor confirmed by Claude (2026-12-15): the player saved slot 5 on PC; the setup screen's full sync brought file5.rpgsave in (PC save time kept). A sync started while the game is open only counts downloads as "waiting".
+
+### Achievement unlocks never fired (0.1.6, 2026-12-15)
+- Player: no unlocks, though save 4 is past several. `save/nwcompat.json` was still `{}`, so nothing was recorded locally either; not a Steam sync problem.
+- Cause: OrangeGreenworks calls `greenworks.isSteamRunning()` before every unlock. Neither nwcompat's shim nor asat.js 1c had it: TypeError, swallowed by YEP_CoreEngine's `command355`. Fix: 1c adds `isSteamRunning` → true.
+- Confirmed by the player and on Steam (2026-12-15): `jackpot` unlocked from save 5, card shown, unlock time stored by Steam. The player is re-triggering `act1` and `act2` too.
+- 0.1.7 (player): top-screen popup removed; asat.js gives nwcompat a hidden element instead.
+- Unlocks missed before 0.1.6 do not come back by themselves. A catch-up on save load is possible (switch 27 ⇒ `jackpot`; variable 2 ≥ 2 ⇒ `act1`, `act2`), but the player re-triggers them from older saves and wants no catch-up (2026-12-15). Not built.
+
+### In-game on Steam (0.1.8–0.1.9, 2026-12-15)
+- Player wants Steam to show ISAT as being played and count the hours, with an on/off switch (SAVES & STEAM > SHOW AS PLAYING, default on; pref `playingOn`).
+- `SteamPresence.kt`: a second JavaSteam session, open while the game is on screen, sends `ClientGamesPlayedWithDataBlob` (0.1.8: `ClientGamesPlayed`) with app 1677310. Own login id "ASAP", so the short sync sessions ("ASAT") shouldn't replace it.
+- Sleep / app switch / quit: GameActivity.onPause → the same message with no games, log off. Wake: onResume → new session. If sleep cuts the network first, Steam has to drop the silent session itself.
+- Offline: the game is unaffected; retries after 3 s, growing to 60 s. Offline hours aren't counted.
+- Unlocks made offline are stored in `save/nwcompat.json` first. Before 0.1.8 they were only re-sent by the launcher or the next unlock; now also as soon as the presence session signs in.
+- Another device playing: `PlayingSessionStateCallback.isPlayingBlocked` → take our report back and wait, never kick.
+- Log: `adb logcat -s ASAT-steam`. "Steam shows us playing app=" is Steam's own answer about this account (PersonaStatesCallback).
+- Device-tested by Claude (0.1.9, title screen): Steam answers app=1677310; an achievement sync while in-game left the session up; sleep → "stopped" sent within about 1 s; unlock → in-game again within seconds; Wi-Fi off 60 s → in-game again 16 s after Wi-Fi came back. Remote wake needs the player (lock screen).
+- Real offline unlock confirmed (2026-12-15): `act2` earned with Wi-Fi off, on Steam the second the session signed in again (Steam dates it at that moment).
+- Not tested: hours going up on Steam, another device playing, the switch on screen, battery use.
 
 ## 5. Sources
 - nwcompat (MIT): <https://github.com/fifomori/nwcompat>, fifomori/android (MIT).
