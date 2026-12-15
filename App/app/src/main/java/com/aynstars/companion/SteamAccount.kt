@@ -66,6 +66,8 @@ object SteamAccount {
         val cloudNote: String? = null,
         val cloudError: String? = null,
         val cloudAt: Long = 0L,
+        /** Show as in-game on Steam while playing, which also counts play time ([SteamPresence]). */
+        val playingOn: Boolean = true,
     )
 
     /** One session's work: achievements to send, and (with [saveDir]) a save sync. */
@@ -86,7 +88,8 @@ object SteamAccount {
         AchievementList.assets = context.applicationContext.assets
         val login = loadLogin()
         _state.value = State(account = login?.first, onSteam = p.getStringSet("onSteam", emptySet())!!.toSet(),
-            cloudOn = p.getBoolean("cloudOn", true), cloudAt = p.getLong("cloudAt", 0L))
+            cloudOn = p.getBoolean("cloudOn", true), cloudAt = p.getLong("cloudAt", 0L),
+            playingOn = p.getBoolean("playingOn", true))
     }
 
     val signedIn get() = _state.value.account != null
@@ -117,13 +120,21 @@ object SteamAccount {
         update { it.copy(cloudOn = on, cloudNote = null, cloudError = null) }
     }
 
+    fun setPlayingOn(on: Boolean) {
+        prefs?.edit()?.putBoolean("playingOn", on)?.apply()
+        update { it.copy(playingOn = on) }
+    }
+
+    /** The saved login, for [SteamPresence]'s own session. */
+    internal fun login(): Pair<String, String>? = loadLogin()
+
     fun cancel() { stop = true }
 
     /** Forgets the login on this device (Steam still lists it under its signed-in devices until removed there). */
     fun signOut() {
         prefs?.edit()?.remove("login")?.remove("onSteam")?.remove("cloudManifest")?.remove("cloudAt")?.apply()
         runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(KEY_ALIAS) }
-        _state.value = State(cloudOn = _state.value.cloudOn)
+        _state.value = State(cloudOn = _state.value.cloudOn, playingOn = _state.value.playingOn)
     }
 
     // ---- login storage (Android Keystore AES-GCM) ----

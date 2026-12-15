@@ -144,11 +144,19 @@ class GameActivity : ComponentActivity() {
         showCompanion()
         handler.removeCallbacks(tickClock)
         tickClock.run()
+        // In-game on Steam while the game is on screen; once online, send unlocks made offline.
+        gameDir?.let { dir ->
+            SteamPresence.start(onOnline = {
+                val local = AchievementList.localAchievements(dir)
+                if (local.any { it !in SteamAccount.state.value.onSteam }) SteamAccount.sync(local)
+            })
+        }
     }
 
     override fun onPause() {
         handler.removeCallbacks(tickClock)
         pad.reset()
+        SteamPresence.stop()
         webView?.evaluateJavascript("window.nw && nw.Window.get().dispatchEvent(new Event('minimize'));", null)
         webView?.onPause()
         companion?.dismiss()

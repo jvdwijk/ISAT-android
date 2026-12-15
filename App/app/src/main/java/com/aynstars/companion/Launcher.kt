@@ -267,6 +267,14 @@ private fun SteamSection(gameDir: String) {
                 if (steam.cloudOn) IsatButton("SYNC NOW", enabled = !steam.running, onClick = { SteamAccount.syncSaves(gameDir, full = true) })
                 IsatButton(if (steam.cloudOn) "TURN OFF" else "TURN ON", enabled = !steam.running, onClick = { SteamAccount.setCloudOn(!steam.cloudOn) })
             }
+            Spacer(Modifier.height(10.dp))
+            Text("SHOW AS PLAYING", fontSize = 13.sp, color = Dim, letterSpacing = 2.sp)
+            Text(
+                if (steam.playingOn) "On: while you play, Steam shows you in In Stars and Time and counts the hours (online only)."
+                else "Off: Steam doesn't show that you're playing and counts no hours.",
+                fontSize = 14.sp, color = Dim,
+            )
+            IsatButton(if (steam.playingOn) "TURN OFF" else "TURN ON", onClick = { SteamAccount.setPlayingOn(!steam.playingOn) })
         } else {
             Text(
                 "Sign in with the Steam app on your phone (scan a QR code). Then the Achievements screen shows " +
