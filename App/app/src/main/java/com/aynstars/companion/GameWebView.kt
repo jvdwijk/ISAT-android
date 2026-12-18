@@ -22,7 +22,7 @@ import java.io.FileInputStream
  * Omori Dual Space.
  *
  * Requests to http://game/<path> are answered from APK assets first (our index.html,
- * nwcompat, asat.js, js/main.js), otherwise from the game folder.
+ * nwcompat, asat.js, asat-mods.js), then from an ON mod (Mods.kt), otherwise from the game folder.
  */
 @SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
 class GameWebView(
@@ -30,6 +30,7 @@ class GameWebView(
     gameDir: String,
     nwcompat: NwCompatBridge,
     asat: AsatBridge,
+    mods: ModLayer,
 ) : WebView(context) {
 
     init {
@@ -37,8 +38,9 @@ class GameWebView(
 
         addJavascriptInterface(nwcompat, "nwcompat")
         addJavascriptInterface(asat, "asatNative")
+        addJavascriptInterface(mods, "asatMods")
 
-        webViewClient = GameClient(context.assets, gameDir)
+        webViewClient = GameClient(context.assets, gameDir, mods)
         webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(m: ConsoleMessage): Boolean {
                 val line = "${m.message()} (${m.sourceId()?.substringAfterLast('/')}:${m.lineNumber()})"
@@ -69,7 +71,7 @@ class GameWebView(
 
     fun start() = loadUrl("http://game/index.html")
 
-    private class GameClient(private val assets: AssetManager, gameDir: String) : WebViewClient() {
+    private class GameClient(private val assets: AssetManager, gameDir: String, private val mods: ModLayer) : WebViewClient() {
         private val game = File(gameDir)
         private val assetFiles: Set<String> = listAssets(assets, "")
 
@@ -90,6 +92,7 @@ class GameWebView(
             }
             val stream = when {
                 path in assetFiles -> assets.open(path)
+                mods.find(path) != null -> FileInputStream(mods.find(path)!!)
                 else -> {
                     val f = File(game, path)
                     if (!f.isFile) {

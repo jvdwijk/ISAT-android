@@ -100,6 +100,10 @@ class AsatBridge(
     @JavascriptInterface
     fun achievements(): String = AchievementList.json(gameDir)
 
+    /** A change in the page's size or scale (asat.js "asat-view-log"), for [ViewLog]. */
+    @JavascriptInterface
+    fun viewLog(line: String) = ViewLog.add("js", line)
+
     /** The game just unlocked an achievement here: send it to Steam when signed in. */
     @JavascriptInterface
     fun achievementUnlocked() = onUnlock()

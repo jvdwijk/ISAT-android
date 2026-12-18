@@ -8,7 +8,7 @@ Compose `Presentation` on the bottom screen.
 
 - **Name:** "Ayn Stars And Time" (folder name). Package `com.aynstars.companion`, code names
   `asat` (JS object `asat`, native bridge `asatNative`, patch file `assets/asat.js`).
-- **Status (2026-12-15): 0.1.10, versionCode 39.** (0.1.10: Start opens the menu too, sent as the game's own button 9 "escape" instead of B. 0.1.8/0.1.9: in-game status + play time on Steam, see "In-game on Steam"; "Going to Steam" line gone from the achievement card. 0.1.7: new achievements show only the 2nd-screen card, no popup on top. 0.1.6: achievement unlocks fixed, see "Achievement unlocks never fired". 0.1.5: cheaper STARS side bars, see "Performance and the 60 fps cap". 0.1.4: launcher name is now "ISAT-android" (player's pick; the folder, package and in-app texts keep the old name); git repo started by the player, root .gitignore added. 0.1.3: 60 fps draw cap, about 30% less power; see "Performance and the 60 fps cap". 0.1.2: answers without quotes or "YOU CHOSE" label; Siffrin's box text right-aligned. 0.1.1: an answer right after Siffrin's lines goes into his box, one portrait (player: it showed twice). 0.1.0: Siffrin's lines on the right (name + portrait), his portrait beside chosen answers, Side Bars default STARS; see "0.1.0". 0.0.28: title Quit closes the app, sleep pauses the music, bust-only portraits, answers after hidden choices; see "0.0.28 fixes". 0.0.24–0.0.27: battle screen rework, see "Battle layout = the game's". 0.0.23: face-sheet portraits in the dialogue view are cropped to the one face the game showed, see "Face sheets". 0.0.22: dialogue boxes show a speaker's newest line on top, like the box order; chosen answers drop ALOE_ConditionalChoices' `<<condition>>` tags. 0.0.20/0.0.21: see their sections below.) (0.0.16: bottom-screen stars drift and twinkle on quiet screens; 0.0.17: Side Bars BLACK became STARS, the same sky in the bars, dimmed with game fades; 0.0.18–0.0.19: new launcher, see "Launcher redesign".) Features 1–5 + comfort items (0.0.2–0.0.3),
+- **Status (2026-12-18): 0.1.21, versionCode 50.** (0.1.21: the mod's list button names the action, TURN OFF / TURN ON (124dp); the ON/OFF tag and status line show the state; MODS cards are equal width so the full name fits. Checked on screen by Claude. 0.1.20: MODS page tidied: + ADD ZIP / + ADD FOLDER and the hint moved into the MODS FOUND card under the list; REMOVE at the bottom of the right card, under the ON/OFF line; known mods show their real name ("16:9 Widescreen", Mods.Known.title); a green ON / grey OFF tag after each name so the state reads while its button is focused. Checked on screen by Claude: fits, d-pad down from the list reaches + ADD ZIP, right goes + ADD FOLDER then REMOVE. 0.1.19: STEAM & SAVES page fits the screen without scrolling (rows share the height, top row 1.3x, buttons at the bottom of each card); SEND ACHIEVEMENTS greyed out when everything is on Steam, focus then starts on SYNC NOW; shorter lines ("Steam is up to date.", "Achievements on Steam: X of Y", "On · Steam shows you in-game", "5 saves"); game-folder line dropped. 0.1.18: no hint on the bottom screen while the settings pages are open (it wrapped off-centre); other bottom hints centred. 0.1.17: MODS page has + ADD ZIP / + ADD FOLDER (Android picker; copies the part from the www folder on into mods/<name>/www via a hidden .adding- folder, 1 GB limit, rejects .. paths, works with Windows-made zips with backslashes; new mods start OFF) and REMOVE (press twice; deletes only that mod folder). ON/OFF per mod keeps the files. Code in ModInstall.kt. Tested by Claude: add zip, remove, add folder all work. 0.1.16: settings split into two pages, STEAM & SAVES (2x2 cards: account, cloud saves, show as playing, backups) and MODS (list with ON/OFF + info card); switch by tapping the tab, swiping, or L2/R2; launcher has two buttons, STEAM & SAVES and MODS. Tested by Claude: tabs, R2, swipe all work. 0.1.15: save/load and other framed menus drew only their last window with the widescreen mod, fixed, see "Mods". 0.1.14: zoom bug found and fixed, see "Zoomed-in picture". 0.1.13: optional mods, see "Mods"; the Nexus 16:9 widescreen mod in mods/16x9-Widescreen, left ON after Claude's test. 0.1.12: view diary for the zoom bug, see "Zoomed-in picture". 0.1.11: Steam over WebSocket only, see "Steam TCP logons refused". 0.1.10: Start opens the menu too, sent as the game's own button 9 "escape" instead of B. 0.1.8/0.1.9: in-game status + play time on Steam, see "In-game on Steam"; "Going to Steam" line gone from the achievement card. 0.1.7: new achievements show only the 2nd-screen card, no popup on top. 0.1.6: achievement unlocks fixed, see "Achievement unlocks never fired". 0.1.5: cheaper STARS side bars, see "Performance and the 60 fps cap". 0.1.4: launcher name is now "ISAT-android" (player's pick; the folder, package and in-app texts keep the old name); git repo started by the player, root .gitignore added. 0.1.3: 60 fps draw cap, about 30% less power; see "Performance and the 60 fps cap". 0.1.2: answers without quotes or "YOU CHOSE" label; Siffrin's box text right-aligned. 0.1.1: an answer right after Siffrin's lines goes into his box, one portrait (player: it showed twice). 0.1.0: Siffrin's lines on the right (name + portrait), his portrait beside chosen answers, Side Bars default STARS; see "0.1.0". 0.0.28: title Quit closes the app, sleep pauses the music, bust-only portraits, answers after hidden choices; see "0.0.28 fixes". 0.0.24–0.0.27: battle screen rework, see "Battle layout = the game's". 0.0.23: face-sheet portraits in the dialogue view are cropped to the one face the game showed, see "Face sheets". 0.0.22: dialogue boxes show a speaker's newest line on top, like the box order; chosen answers drop ALOE_ConditionalChoices' `<<condition>>` tags. 0.0.20/0.0.21: see their sections below.) (0.0.16: bottom-screen stars drift and twinkle on quiet screens; 0.0.17: Side Bars BLACK became STARS, the same sky in the bars, dimmed with game fades; 0.0.18–0.0.19: new launcher, see "Launcher redesign".) Features 1–5 + comfort items (0.0.2–0.0.3),
   opening-scene fix (0.0.4), Omori Dual Space ports (0.0.5) + test fixes (0.0.6): tested by
   Claude on the device. 0.0.7/0.0.8 (achievements, rumble, side bars, dim when idle):
   device-tested by Claude on the title screen (section 3). 0.0.9/0.0.10: Steam Cloud saves, upload
@@ -362,7 +362,7 @@ Player's first real play session; the player's saves are past the tutorial (5 fi
   Space 0.5.53.
 
 ### Later / nice to have (player, 2026-12-07: written down, not now)
-- **Battery cost of the in-game Steam connection** (player, 2026-12-15): same map, 45 s per run, SHOW AS PLAYING on vs off, with the method from "Performance and the 60 fps cap" (system power = USB in minus battery current × voltage).
+- ~~**Battery cost of the in-game Steam connection**~~ Measured 2026-12-18: no cost. Title screen, 3 rounds × 60 s each, on vs off alternating: system power on 4621/4744/4737 mW (avg ~4700), off 4773/4771/4699 (avg ~4750); CPU 21–26% both; Wi-Fi packets 393–494 vs 365–504. The difference is inside the noise.
 - **Foe journal tab:** every foe met in this save with its hand-sign weaknesses, to plan
   before a fight. Only foes the save has seen.
 - **Battle extras:** a card when a foe hits a party member; victory text on the 2nd screen.
@@ -421,6 +421,61 @@ picture scan for dark gaps, then the player's play. Sharpness is not an argument
 already 1.73× (uneven); only 960×540 would be exactly 2× (about 2 tile rows less). Spoiler
 risk from neighbouring rooms is rare (small packed maps are excluded anyway): a testing job.
 Estimate given: 2–3 evenings to a first version, then fixes from play.
+- **Nexus "16x9 Widescreen" mod, checked 2026-12-18** (player's download, v1.0.2, manual install;
+  read only, never run). Contents: 7 plugins, a plugin list (`Lev_Wide16x9.json`), a replacement
+  `main.js`, ~150 wider images (a few overwrite original pictures/battlers). No network, file-write
+  or eval calls; only `main.js` reads local files (to find the plugin list). No readme or license.
+  How it works: the whole game runs at **1120×630** with 48 px tiles kept (maps show ~6 more
+  columns, same height). Maps are wide everywhere, with render-only decorative tiles past the edges
+  of maps the author reviewed (answers the black / neighbour-room worry). Menus and battles stay
+  816×624, centred with black side frames. Pictures follow a per-picture policy (369 entries:
+  extend, mask, flat colour or redrawn wide art); wide title screens; dialogue box kept on screen.
+  Event "wake" distance is kept at the old view size, so events behave as before. Saves work both
+  ways (camera re-centred once on load).
+  **Fit with this app:** its `main.js` needs `nw.App.startPath`, which nwcompat doesn't shim. So
+  skip it and do the same in an asat.js patch: if `js/plugins/Lev_Wide16x9.json` exists, append
+  its plugins to `$plugins` and set YEP Screen Width/Height to 1120×630. asat-scale already uses
+  the same fit math (1120×630 → ~1851×1041 on the 1080p screen, ~1.71× like today). The player
+  keeps it in its own mods folder (see "Mods" below), not over the game's `www`. Versus our option 1: wider in more
+  places, battles/menus stay 4:3 (the player's lean anyway). Estimate: ~1 evening + play-testing.
+
+### Mods (built 0.1.13–0.1.15, 2026-12-18; designed player: "use the mod loader; mods optional; maybe more mods later")
+- **Where:** `/storage/emulated/0/InStarsAndTime/mods/<name>/www/…`, one folder per mod, unzipped
+  as downloaded. The game's own `www` is never changed, so OFF really is the original game.
+- **Overlay (Kotlin):** GameWebView's `shouldInterceptRequest` and NwCompatBridge's `fsReadFile`/
+  `fsStat` already resolve every game file. With a mod ON, `path` is looked up in
+  `mods/<name>/www/path` first, then the game. Writes (saves, config) always go to the game folder.
+  Never overlaid: `js/main.js` and `js/plugins.js` (the mod's `main.js` needs `nw.App.startPath`,
+  which nwcompat lacks; our loader does its job instead).
+- **Loader (`asat-mods.js`, asset, between `plugins.js` and `main.js` in index.html):** asks
+  `asatNative` for the ON mods, then does what the mod's `main.js` does: every plugin-list JSON in
+  the mod's `js/plugins/` (e.g. `Lev_Wide16x9.json`) is appended to `$plugins` (skip names already
+  there); a known-mod profile sets extras (widescreen: YEP Screen 1120×630). Mods without a list
+  (image swaps only) work through the overlay alone.
+- **Wide mode in our app** (when the widescreen profile is ON): side bars (1g) and the side-bar
+  clock off (bars are only ~34 px); fast-forward badge moves onto the picture edge; our
+  Achievements scene framed at 816 wide in the middle like the mod's menus. Companion screen: no
+  change. Saves, cloud sync and achievements: no change.
+- **Launcher:** a MODS section under SHOW AS PLAYING: one row per folder found (name, "known" or
+  "unknown, may not work", ON/OFF), applies at the next PLAY; a line on where to put mods.
+- **Tested by Claude on the Thor (0.1.15, 2026-12-18):** loader adds the mod's 7 plugins; title,
+  map (a 17-tile room centred, mod's background art across the full width) fill 1920×1080;
+  Achievements screen and save/load framed 4:3; loading a save works; mod OFF = 4:3 with side bars
+  and clock as before. No save file changed by the test.
+- **Fix 0.1.15 (asat.js 1b1 "asat-wide-windows"):** the mod moves menu window layers to 152,3 at
+  816×624; nwcompat's window layer (MZ backport) takes its filter area from the layer, and with a
+  layer smaller than the picture each window's scissor clear wiped the earlier windows (save screen
+  showed only its bottom window over the title art). With the mod ON the filter area is now the
+  whole picture. Not needed without the mod (the layer is the whole picture there).
+- **Mod author's terms** (Nexus page read via Chrome 2026-12-18; author Sobek061, uploaded
+  2026-12-13): no re-upload anywhere; modifying their files, using their assets, AI-modifying their
+  files, and forks/parallel versions all need the author's permission. Our plan fits: the player
+  downloads it, the app loads the files unchanged and never ships them; we only skip their
+  `main.js` (same job done by our loader, their file untouched). Page notes: tested on the Windows
+  English game 1.0.6.3.1; made with AI help (code and extended art, disclosed); Nexus virus scan
+  says "some suspicious files" (our read found no network/write/eval code); the shared `main.js`
+  also loads the same author's Camera Zoom, 8 Direction Movement and Deltarune Style Dialogue mods,
+  which are candidates for later mod options.
 
 ---
 
@@ -505,7 +560,33 @@ names there are spoilers: don't paste them into the UI.
 - Log: `adb logcat -s ASAT-steam`. "Steam shows us playing app=" is Steam's own answer about this account (PersonaStatesCallback).
 - Device-tested by Claude (0.1.9, title screen): Steam answers app=1677310; an achievement sync while in-game left the session up; sleep → "stopped" sent within about 1 s; unlock → in-game again within seconds; Wi-Fi off 60 s → in-game again 16 s after Wi-Fi came back. Remote wake needs the player (lock screen).
 - Real offline unlock confirmed (2026-12-15): `act2` earned with Wi-Fi off, on Steam the second the session signed in again (Steam dates it at that moment).
-- Not tested: hours going up on Steam, another device playing, the switch on screen, battery use.
+- Hours going up on Steam: confirmed by the player (queue pass, 2026-12-18).
+- Not tested: another device playing, the switch on screen. Battery: no measurable cost (2026-12-18, see "Later").
+
+### Steam TCP logons refused (0.1.11, 2026-12-18)
+- Player: no Steam sync for a few days, here and in Omori Dual Space. Launcher showed "Steam was busy (ServiceUnavailable), trying another server…" on every try; last good cloud sync 2026-12-15 23:55. Network fine (pings to Steam OK).
+- Other Steam clients reported the same from 2026-12-16 (SteamKit2 over TCP: logon refused with ServiceUnavailable within a second; no fix published).
+- Fix: `steamConfig()` in SteamAccount.kt = `ProtocolTypes.WEB_SOCKET` only, used by SteamAccount and SteamPresence (JavaSteam 1.5.0's default included TCP). Device: launcher synced right after install ("Saves synced with Steam Cloud · 12:32"). Omori Dual Space 0.5.57 got the same change, its SAVES & STEAM signed in again.
+- If WebSocket ever breaks too: JavaSteam 1.6.0+ uses GetCMListForConnect and newer protocol versions.
+
+### Zoomed-in picture (FIXED 0.1.14, 2026-12-18; 0.1.12 diary)
+- Player saw the whole top screen zoomed in once, couldn't zoom out; a restart fixed it. Side bars probably zoomed too (player not sure). Not during a story scene, R2 off. Not reproduced.
+- Ruled out: Android magnification (off: accessibility_display_magnification_enabled=0, no shortcut, scale 1.0 on both displays); touch (CDP synthetic pinch ×2 and double-tap on the title: visualViewport.scale stayed 1, Graphics._realScale 0.7516).
+- Normal values: page 833×469, zoom 1.000, dpr 2.306, picture scale 0.7516, canvas 110,0 613×469; WebView 1920×1080.
+- **Cause (found 0.1.13 test, reproduced on purpose):** PIXI's AccessibilityManager puts a hidden
+  "enable accessibility" button in the page. The d-pad can move focus onto it; PIXI then adds a
+  div the size of the game's own picture (816×624; 1120×630 with the widescreen mod) that only a
+  mouse move removes. The page grows past the screen (833×469 → 980×552), and the next resize
+  makes MV's scale bigger (0.744 → 0.875 seen): zoomed in until a restart. Seen in the diary as
+  "page 980x552" with the canvas unchanged.
+- **Fix 0.1.14:** asat.js 1f destroys the renderer's accessibility plugin; html/body overflow
+  hidden; side bars measure clientWidth, not innerWidth. Checked: no hook button, Tab + d-pad keep
+  the page at 833×469.
+- 0.1.12: ViewLog.kt + patch "asat-view-log": a line on every change of page size, page zoom, dpr, picture scale or canvas rect (2 s check + resize events), plus WebView size changes and configuration changes. Last 400 lines, survives restarts: `adb shell run-as com.aynstars.companion cat files/view-log.txt`.
+
+### Steam "what you're doing" (rich presence): not possible (2026-12-18)
+- Player asked for the friends-list second line. Steam only shows rich presence through `steam_display` tokens from a localization file the developer uploads in Steamworks; free text is never shown.
+- ISAT (1677310) has none: `ICommunityService/GetAppRichPresenceLocalization/v1/?appid=1677310&language=english` → `{"response":{"appid":1677310}}` (CS2, 730, returns its token lists). OMORI (1150690) has none either.
 
 ## 5. Sources
 - nwcompat (MIT): <https://github.com/fifomori/nwcompat>, fifomori/android (MIT).

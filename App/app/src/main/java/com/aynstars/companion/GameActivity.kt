@@ -33,6 +33,8 @@ class GameActivity : ComponentActivity() {
     private var companion: CompanionPresentation? = null
     private var clock: TextView? = null
     private var gameDir: String? = null
+    /** Widescreen mod ON: the picture fills the screen, no side bar for the clock. */
+    private var wide = false
     /** Dialogue backlog open on the 2nd screen (Select toggles it). */
     private val backlogOpen = MutableStateFlow(false)
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -58,7 +60,8 @@ class GameActivity : ComponentActivity() {
             return
         }
 
-        // Fast-forward badge, top-right corner (sits in the sidebar next to the 816×624 image).
+        // Fast-forward badge, top-right corner (in the side bar next to the 816×624 picture; over the
+        // picture's corner with the widescreen mod).
         val badge = TextView(this).apply {
             textSize = 22f
             setTextColor(android.graphics.Color.WHITE)
@@ -77,6 +80,8 @@ class GameActivity : ComponentActivity() {
         }
         pad.onSelect = { runOnUiThread { backlogOpen.value = !backlogOpen.value } }
         SteamAccount.init(this)
+        ViewLog.init(filesDir)
+        ViewLog.add("app", "game started, v${BuildConfig.VERSION_NAME}")
         this.gameDir = gameDir
         asat = AsatBridge(
             pad,
@@ -95,8 +100,12 @@ class GameActivity : ComponentActivity() {
         GameAssets.init(gameDir)
         clock = sidebarClock(gameDir)
         // ISAT needs no key: nwcompat only uses it for OMORI's encrypted files.
-        val nwcompat = NwCompatBridge(gameDir, filesDir.path, "", BuildConfig.VERSION_NAME)
-        val view = GameWebView(this, gameDir, nwcompat, asat)
+        // Optional mods (Mods.kt), as set on SAVES, STEAM & MODS; fixed for this game session.
+        val mods = ModLayer(this, gameDir)
+        wide = mods.wide
+        if (mods.mods.isNotEmpty()) ViewLog.add("app", "mods on: " + mods.mods.joinToString { it.name })
+        val nwcompat = NwCompatBridge(gameDir, filesDir.path, "", BuildConfig.VERSION_NAME, mods)
+        val view = GameWebView(this, gameDir, nwcompat, asat, mods)
         webView = view
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(android.graphics.Color.BLACK)
@@ -114,12 +123,15 @@ class GameActivity : ComponentActivity() {
             override fun handleOnBackPressed() = confirmQuit()
         })
 
+        view.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob ->
+            if (r - l != orr - ol || b - t != ob - ot) ViewLog.add("app", "webview ${r - l}x${b - t} (was ${orr - ol}x${ob - ot})")
+        }
         view.start()
 
         // Clock & Battery option (asat.js 1e).
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                asat.state.collect { s -> clock?.visibility = if (s.opts.clock) View.VISIBLE else View.GONE }
+                asat.state.collect { s -> clock?.visibility = if (s.opts.clock && !wide) View.VISIBLE else View.GONE }
             }
         }
     }
@@ -164,6 +176,11 @@ class GameActivity : ComponentActivity() {
         // Steam Cloud saves: leaving the game sends saves that changed (upload only, no-op otherwise).
         gameDir?.let { SteamAccount.syncSaves(it, full = false) }
         super.onPause()
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        ViewLog.add("app", "config ${newConfig.screenWidthDp}x${newConfig.screenHeightDp}dp density ${newConfig.densityDpi} orientation ${newConfig.orientation} display ${display?.displayId}")
     }
 
     override fun onDestroy() {

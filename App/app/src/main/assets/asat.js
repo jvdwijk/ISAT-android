@@ -105,6 +105,75 @@ nwcompat.patches.push({
     },
 });
 
+// 1b1. Widescreen mod (Mods.kt, asat-mods.js sets window.asatWide): its menu framing moves each
+//      menu's window layer to 152,3 at 816×624 inside the 1120×630 picture. nwcompat's window
+//      layer (MZ backport) draws into a filter area copied from the layer itself; with a layer
+//      smaller than the picture, every window's scissor clear wiped the windows drawn before it,
+//      so the save screen showed only its last window over the title art (seen 0.1.13).
+//      The whole picture as the filter area fixes it (same as without the mod, where the layer
+//      is the whole picture anyway).
+nwcompat.patches.push({
+    stage: "onload",
+    target: "common",
+    name: "asat-wide-windows",
+    patch: () => {
+        if (!window.asatWide) return;
+        const render = WindowLayer.prototype.render;
+        WindowLayer.prototype.render = function (renderer) {
+            const area = this.filterArea;
+            const copyFrom = area.copyFrom;
+            area.copyFrom = function () {
+                this.x = 0;
+                this.y = 0;
+                this.width = Graphics.width;
+                this.height = Graphics.height;
+                return this;
+            };
+            try {
+                return render.call(this, renderer);
+            } finally {
+                area.copyFrom = copyFrom;
+            }
+        };
+    },
+});
+
+// 1b2. View diary (ViewLog.kt): the player once saw the whole picture zoomed in until a restart
+//      (2026-12-18, not reproducible). Every 2 s, and on any resize, one line when something
+//      that sets the picture's size changed: page size, page zoom, device pixel ratio, the
+//      game's picture scale, the canvas's on-screen size.
+nwcompat.patches.push({
+    stage: "onload",
+    target: "common",
+    name: "asat-view-log",
+    patch: () => {
+        if (!window.asatNative || !asatNative.viewLog) return;
+        let last = "";
+        const check = (why) => {
+            try {
+                const vv = window.visualViewport;
+                const c = Graphics._canvas;
+                const r = c ? c.getBoundingClientRect() : null;
+                const now = [
+                    "page " + innerWidth + "x" + innerHeight,
+                    "zoom " + (vv ? vv.scale.toFixed(3) + " at " + Math.round(vv.offsetLeft) + "," + Math.round(vv.offsetTop) : "?"),
+                    "dpr " + devicePixelRatio.toFixed(3),
+                    "picture scale " + (Graphics._realScale || 0).toFixed(4),
+                    "canvas " + (r ? Math.round(r.left) + "," + Math.round(r.top) + " " + Math.round(r.width) + "x" + Math.round(r.height) : "none"),
+                ].join(" | ");
+                if (now === last) return;
+                last = now;
+                const s = SceneManager._scene;
+                asatNative.viewLog(why + " | " + now + " | " + (s ? s.constructor.name : "-"));
+            } catch (e) {}
+        };
+        addEventListener("resize", () => check("resize"));
+        if (window.visualViewport) visualViewport.addEventListener("resize", () => check("zoom"));
+        setInterval(() => check("check"), 2000);
+        check("start");
+    },
+});
+
 // 1c. Steam calls nwcompat's greenworks shim (node/greenworks.js) doesn't have. ISAT's
 //     OrangeGreenworks calls getSteamId() right after initAPI() succeeds; the missing function
 //     threw while the plugin loaded (2026-12-06) and the rest of the plugin never ran. Filled
@@ -259,7 +328,8 @@ nwcompat.patches.push({
         };
         const drawSky = () => {
             const dpr = window.devicePixelRatio || 1;
-            const W = window.innerWidth, H = window.innerHeight;
+            // clientWidth, not innerWidth: innerWidth grows with anything sticking out of the page.
+            const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
             const g = Graphics._canvas && Graphics._canvas.getBoundingClientRect();
             const left = g ? Math.max(0, Math.round(g.left)) : 0;
             const right = g ? Math.max(0, Math.round(W - g.right)) : 0;
@@ -422,6 +492,17 @@ nwcompat.patches.push({
             } catch (e) {
                 console.warn("asat: renderer with preserveDrawingBuffer failed", e);
                 this._renderer = null;
+            }
+            // The zoom bug (player 2026-12-18, found 0.1.13): PIXI's accessibility manager puts a
+            // hidden "enable accessibility" button in the page. The d-pad can move focus onto it;
+            // then PIXI adds an overlay the size of the game's own picture (816×624, or 1120×630
+            // with the widescreen mod) that only a mouse move removes. The page grows past the
+            // screen (833×469 → 980×552), and the next resize zooms the picture in for good.
+            // No screen reader uses this game here: switch it off.
+            const acc = this._renderer && this._renderer.plugins && this._renderer.plugins.accessibility;
+            if (acc) {
+                try { acc.destroy(); } catch (e) {}
+                this._renderer.plugins.accessibility = { destroy() {} };
             }
         };
     },
@@ -1503,12 +1584,14 @@ nwcompat.patches.push({
             back.setColorTone([-90, -90, -90, 0]);
             this.addChild(back);
             this.createWindowLayer();
-            const W = Graphics.boxWidth, H = Graphics.boxHeight;
+            // 816×624 in the middle, also with the widescreen mod (like its framed menus).
+            const W = Math.min(Graphics.boxWidth, 816), H = Math.min(Graphics.boxHeight, 624);
+            const X = Math.floor((Graphics.boxWidth - W) / 2), Y = Math.floor((Graphics.boxHeight - H) / 2);
             this._data = asat.achievements();
-            const header = new Window_AsatAchHeader(0, 0, W, 72);
+            const header = new Window_AsatAchHeader(X, Y, W, 72);
             const infoH = 170;
-            const grid = new Window_AsatAchGrid(0, 72, W, H - 72 - infoH);
-            const info = new Window_AsatAchInfo(0, H - infoH, W, infoH);
+            const grid = new Window_AsatAchGrid(X, Y + 72, W, H - 72 - infoH);
+            const info = new Window_AsatAchInfo(X, Y + H - infoH, W, infoH);
             header.setData(this._data);
             grid.setHelpWindow(info);
             grid.setHandler("cancel", this.popScene.bind(this));

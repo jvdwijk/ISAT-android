@@ -23,11 +23,15 @@ class NwCompatBridge(
     private val dataDir: String,
     private val key: String,
     private val hostVersion: String,
+    private val mods: ModLayer,
 ) {
     private fun resolve(path: String): File {
         val f = File(path)
         return if (f.isAbsolute) f else File(gameDir, path)
     }
+
+    /** For reads only: an ON mod's copy first (Mods.kt). Writes always go to the game folder. */
+    private fun resolveRead(path: String): File = mods.find(path) ?: resolve(path)
 
     @JavascriptInterface
     fun getNativeInfo(): String {
@@ -45,7 +49,7 @@ class NwCompatBridge(
     /** -1: missing, 1: file, 2: directory. */
     @JavascriptInterface
     fun fsStat(path: String): Int {
-        val f = resolve(path)
+        val f = resolveRead(path)
         return when {
             f.isFile -> 1
             f.isDirectory -> 2
@@ -56,7 +60,7 @@ class NwCompatBridge(
     /** Names joined with ':' (nwcompat splits on it). */
     @JavascriptInterface
     fun fsReadDir(path: String): String =
-        resolve(path).listFiles()?.joinToString(":") { it.name } ?: ""
+        ((resolve(path).list()?.toList() ?: emptyList()) + mods.extraNames(path)).distinct().joinToString(":")
 
     @JavascriptInterface
     fun fsMkDir(path: String) {
@@ -66,7 +70,7 @@ class NwCompatBridge(
     /** Base64 of the file, or null when it doesn't exist (nwcompat throws ENOENT on null). */
     @JavascriptInterface
     fun fsReadFile(path: String): String? {
-        val f = resolve(path)
+        val f = resolveRead(path)
         if (!f.isFile) return null
         return try {
             Base64.encodeToString(f.readBytes(), Base64.NO_WRAP)

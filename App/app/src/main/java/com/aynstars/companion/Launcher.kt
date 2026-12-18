@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -65,7 +67,7 @@ import java.util.Locale
 
 /*
  * The launcher (player's pick, 2026-12-12): in the game's look, one big PLAY that the
- * controller's A starts, one line about the saves, and everything else on SAVES & STEAM.
+ * controller's A starts, one line about the saves, and the settings pages STEAM & SAVES and MODS.
  */
 
 /**
@@ -133,9 +135,9 @@ private fun Title(small: Boolean = false) {
     Text("on two screens · v${BuildConfig.VERSION_NAME}", fontSize = 14.sp, color = Dim)
 }
 
-/** Setup is done: the title, PLAY (focused, A starts it), the save line, SAVES & STEAM. */
+/** Setup is done: the title, PLAY (focused, A starts it), the save line, the two settings buttons. */
 @Composable
-fun ReadyScreen(onPlay: () -> Unit, onSettings: () -> Unit) {
+fun ReadyScreen(gameDir: String, onPlay: () -> Unit, onSettings: (SettingsTab) -> Unit) {
     val steam by SteamAccount.state.collectAsState()
     // A sync that may download saves is running: start once it's done (press again = now).
     var waiting by remember { mutableStateOf(false) }
@@ -150,7 +152,7 @@ fun ReadyScreen(onPlay: () -> Unit, onSettings: () -> Unit) {
             verticalArrangement = Arrangement.Center,
         ) {
             Title()
-            Spacer(Modifier.height(44.dp))
+            Spacer(Modifier.height(26.dp))
             IsatButton(
                 if (waiting) "SYNCING…" else "PLAY",
                 onClick = {
@@ -158,62 +160,225 @@ fun ReadyScreen(onPlay: () -> Unit, onSettings: () -> Unit) {
                 },
                 Modifier.width(340.dp), big = true, focus = play,
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
             val (msg, color) = saveStatus(steam)
             Text(
                 if (waiting) "Starts as soon as your saves are synced · press again to play now" else msg,
                 fontSize = 15.sp, color = if (waiting) Dim else color, textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(28.dp))
-            IsatButton(if (steam.account != null) "SAVES & STEAM ›" else "SAVES · CONNECT STEAM ›", onClick = onSettings)
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val modsOn = remember { Mods.list(ctx, gameDir).filter { it.on }.map { it.name } }
+            if (modsOn.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text("Mods on: " + modsOn.joinToString(", "), fontSize = 14.sp, color = Dim)
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                IsatButton(if (steam.account != null) "STEAM & SAVES ›" else "SAVES · CONNECT STEAM ›", onClick = { onSettings(SettingsTab.STEAM) })
+                IsatButton("MODS ›", onClick = { onSettings(SettingsTab.MODS) })
+            }
         }
     }
 }
 
+/** The two settings pages; L2/R2, a tap on a tab or a swipe switches. */
+enum class SettingsTab(val title: String) { STEAM("STEAM & SAVES"), MODS("MODS") }
+
+/**
+ * L2/R2 on the launcher (MainActivity forwards them): -1 = page left, +1 = page right. The Thor
+ * sends its triggers as key events or as analog axes, so both feed this.
+ */
+object LauncherTabs {
+    val step = kotlinx.coroutines.flow.MutableSharedFlow<Int>(extraBufferCapacity = 4)
+    private var lDown = false
+    private var rDown = false
+
+    /** True when the key was L2/R2 (consumed). */
+    fun onKey(event: KeyEvent): Boolean {
+        val s = when (event.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_L2 -> -1
+            KeyEvent.KEYCODE_BUTTON_R2 -> 1
+            else -> return false
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) step.tryEmit(s)
+        return true
+    }
+
+    fun onMotion(event: MotionEvent) {
+        val l = maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE))
+        val r = maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS))
+        if (l > 0.6f && !lDown) { lDown = true; step.tryEmit(-1) } else if (l < 0.3f) lDown = false
+        if (r > 0.6f && !rDown) { rDown = true; step.tryEmit(1) } else if (r < 0.3f) rDown = false
+    }
+}
+
+/** A titled box on the settings pages: one status line or two, then its buttons. */
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, fontSize = 18.sp, letterSpacing = 3.sp)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Faint))
+private fun Card(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier.border(1.dp, Faint).background(Night.copy(alpha = 0.85f)).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(title, fontSize = 13.sp, color = Dim, letterSpacing = 2.sp)
         content()
     }
 }
 
-/** SAVES & STEAM: backups and the game folder left, the Steam account and cloud saves right. */
 @Composable
-fun SettingsPage(gameDir: String, onBack: () -> Unit) {
+private fun Line(text: String, color: Color = Ink, small: Boolean = false, lines: Int = 2) =
+    Text(text, fontSize = if (small) 12.sp else 14.sp, color = color, maxLines = lines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+
+/**
+ * Settings (player 2026-12-18: "separate pages you can click, swipe or press L2/R2"):
+ * STEAM & SAVES (account, cloud saves, show as playing, backups) and MODS.
+ */
+@Composable
+fun SettingsPage(gameDir: String, start: SettingsTab, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
-    val back = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { back.requestFocus() } }
-    Box(Modifier.fillMaxSize().background(Night)) {
+    var tab by remember { mutableStateOf(start) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        LauncherTabs.step.collect { s ->
+            val next = (tab.ordinal + s).coerceIn(0, SettingsTab.values().size - 1)
+            tab = SettingsTab.values()[next]
+        }
+    }
+    // Focus the page's first button whenever the page changes (A works right away).
+    LaunchedEffect(tab) { kotlinx.coroutines.delay(50); runCatching { first.requestFocus() } }
+    var drag by remember { mutableStateOf(0f) }
+    Box(
+        Modifier.fillMaxSize().background(Night).pointerInput(Unit) {
+            detectHorizontalDragGestures(
+                onDragStart = { drag = 0f },
+                onDragEnd = {
+                    val s = when { drag < -120f -> 1; drag > 120f -> -1; else -> 0 }
+                    if (s != 0) tab = SettingsTab.values()[(tab.ordinal + s).coerceIn(0, SettingsTab.values().size - 1)]
+                },
+                onHorizontalDrag = { _, d: Float -> drag += d },
+            )
+        },
+    ) {
         StarField(alpha = 0.4f)
-        Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IsatButton("◂ BACK", onBack, focus = back)
-                Spacer(Modifier.width(20.dp))
-                Text("SAVES & STEAM", fontSize = 24.sp, letterSpacing = 4.sp)
+                IsatButton("◂ BACK", onBack)
+                Spacer(Modifier.weight(1f))
+                Text("L2", fontSize = 13.sp, color = Dim)
+                Spacer(Modifier.width(12.dp))
+                for (t in SettingsTab.values()) {
+                    val on = t == tab
+                    Box(
+                        Modifier
+                            .pointerInput(t) { detectTapGestures { tab = t } }
+                            .border(if (on) 2.dp else 0.dp, if (on) Ink else Color.Transparent)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        Text(t.title, fontSize = 17.sp, letterSpacing = 3.sp, color = if (on) Ink else Dim)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
+                Spacer(Modifier.width(4.dp))
+                Text("R2", fontSize = 13.sp, color = Dim)
+                Spacer(Modifier.weight(1f))
+                Text(SettingsTab.values().joinToString(" ") { if (it == tab) "●" else "○" }, fontSize = 13.sp, color = Dim)
             }
-            Spacer(Modifier.height(18.dp))
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) { SavesSection(gameDir) }
-                Column(Modifier.weight(1.3f).fillMaxHeight().verticalScroll(rememberScrollState())) { SteamSection(gameDir) }
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxSize()) {
+                when (tab) {
+                    SettingsTab.STEAM -> SteamPage(gameDir, first)
+                    SettingsTab.MODS -> ModsPage(gameDir, first)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SavesSection(gameDir: String) {
+private fun SteamPage(gameDir: String, first: FocusRequester) {
+    val steam by SteamAccount.state.collectAsState()
+    var local by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(gameDir) { local = withContext(Dispatchers.IO) { AchievementList.localAchievements(gameDir) } }
+    val gap = 14.dp
+    if (steam.account == null) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(gap)) {
+            Card("STEAM ACCOUNT", Modifier.fillMaxWidth()) {
+                Line(
+                    "Sign in with the Steam app on your phone (scan a QR code): achievements go to your account, " +
+                        "the Achievements screen shows real icons, saves sync with Steam Cloud. The login stays on this device, encrypted.",
+                    Dim,
+                )
+                if (steam.running) {
+                    if (steam.step.isNotEmpty()) Line(steam.step)
+                    steam.qrUrl?.let { QrCode(it, Modifier.width(200.dp).height(200.dp)) }
+                    IsatButton("CANCEL", onClick = { SteamAccount.cancel() }, focus = first)
+                } else {
+                    IsatButton("SIGN IN WITH STEAM", onClick = { SteamAccount.signIn(local, gameDir) }, focus = first)
+                }
+                steam.error?.let { Line(it, Bad) }
+            }
+            BackupsCard(gameDir, Modifier.fillMaxWidth(0.5f), null)
+        }
+        return
+    }
+    // Signed in: a 2×2 grid that fits the screen (rows share the height, buttons at the bottom).
+    val unsent = local.any { it !in steam.onSteam }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
+        // The top cards hold more lines, so their row gets more of the height.
+        Row(Modifier.weight(1.3f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            Card("ACCOUNT", Modifier.weight(1f).fillMaxHeight()) {
+                Line("Signed in as ${steam.account}", lines = 1)
+                Line("Achievements on Steam: ${local.count { it in steam.onSteam }} of ${local.size}", Dim, small = true, lines = 1)
+                when {
+                    steam.error != null -> Line(steam.error!!, Bad, small = true)
+                    steam.step.isNotEmpty() -> Line(steam.step, Dim, small = true, lines = 1)
+                    steam.note != null -> Line(steam.note!!, Good, small = true, lines = 1)
+                }
+                Spacer(Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Nothing to send: greyed out, and focus starts on the cloud card instead.
+                    IsatButton("SEND ACHIEVEMENTS", enabled = !steam.running && unsent, onClick = { SteamAccount.sync(local) }, focus = if (unsent) first else null)
+                    IsatButton("SIGN OUT", enabled = !steam.running, onClick = { SteamAccount.signOut() })
+                }
+            }
+            Card("CLOUD SAVES", Modifier.weight(1f).fillMaxHeight()) {
+                Line(
+                    if (steam.cloudOn) "On · " + (if (steam.cloudAt > 0) "last sync ${whenText(steam.cloudAt)}" else "not synced yet") else "Off · saves stay on this device",
+                    if (steam.cloudOn) Ink else Dim, lines = 1,
+                )
+                when {
+                    steam.cloudError != null -> Line(steam.cloudError!!, Bad, small = true)
+                    steam.cloudNote != null -> Line(steam.cloudNote!!, Good, small = true, lines = 1)
+                    else -> Line(if (steam.cloudOn) "In when this screen opens, up when you leave the game. Newest wins." else "Turn on to keep saves in Steam Cloud.", Dim, small = true)
+                }
+                Spacer(Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (steam.cloudOn) IsatButton("SYNC NOW", enabled = !steam.running, onClick = { SteamAccount.syncSaves(gameDir, full = true) }, focus = if (unsent) null else first)
+                    IsatButton(if (steam.cloudOn) "TURN OFF" else "TURN ON", enabled = !steam.running, onClick = { SteamAccount.setCloudOn(!steam.cloudOn) }, focus = if (unsent || steam.cloudOn) null else first)
+                }
+            }
+        }
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            Card("SHOW AS PLAYING", Modifier.weight(1f).fillMaxHeight()) {
+                Line(if (steam.playingOn) "On · Steam shows you in-game" else "Off · not shown on Steam", if (steam.playingOn) Ink else Dim, lines = 1)
+                Spacer(Modifier.weight(1f))
+                IsatButton(if (steam.playingOn) "TURN OFF" else "TURN ON", onClick = { SteamAccount.setPlayingOn(!steam.playingOn) })
+            }
+            BackupsCard(gameDir, Modifier.weight(1f).fillMaxHeight(), null, fill = true)
+        }
+    }
+}
+
+@Composable
+private fun BackupsCard(gameDir: String, modifier: Modifier, focus: FocusRequester?, fill: Boolean = false) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var note by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf(SaveBackup.slotCount(gameDir) to SaveBackup.backups().firstOrNull()?.name) }
-    Section("SAVES") {
-        Text(
-            "${info.first} save slot(s) in use · " + (info.second?.let { "last backup $it" } ?: "no backup yet"),
-            fontSize = 14.sp, color = Dim,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            IsatButton("BACK UP", onClick = {
+    Card("BACKUPS", modifier) {
+        Line("${info.first} save${if (info.first == 1) "" else "s"} · " + (info.second?.let { "last backup $it" } ?: "no backup yet"), lines = 1)
+        note?.let { Line(it, Dim, small = true) }
+        if (fill) Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            IsatButton("BACK UP", focus = focus, onClick = {
                 scope.launch {
                     note = withContext(Dispatchers.IO) { SaveBackup.backup(gameDir) } ?: "Backed up."
                     info = SaveBackup.slotCount(gameDir) to SaveBackup.backups().firstOrNull()?.name
@@ -227,70 +392,112 @@ private fun SavesSection(gameDir: String) {
                 }
             })
         }
-        note?.let { Text(it, fontSize = 14.sp, color = Dim) }
-        Spacer(Modifier.height(10.dp))
-        Text("GAME FOLDER", fontSize = 13.sp, color = Dim, letterSpacing = 2.sp)
-        Text(gameDir, fontSize = 13.sp, color = Dim)
     }
 }
 
+/**
+ * MODS: the mods found on the left (ON/OFF per mod, kept on disk while OFF), what the focused
+ * one does on the right with REMOVE, and ADD ZIP / ADD FOLDER below (Android's own picker;
+ * the mod is copied into mods/, see ModInstall).
+ */
 @Composable
-private fun SteamSection(gameDir: String) {
-    val steam by SteamAccount.state.collectAsState()
-    var local by remember { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(gameDir) { local = withContext(Dispatchers.IO) { AchievementList.localAchievements(gameDir) } }
-    Section("STEAM") {
-        if (steam.account != null) {
-            Text(
-                "Signed in as ${steam.account} · achievements here: ${local.size}, on Steam: ${local.count { it in steam.onSteam }}",
-                fontSize = 14.sp, color = Dim,
-            )
-            if (steam.step.isNotEmpty()) Text(steam.step, fontSize = 14.sp)
-            steam.note?.let { Text(it, fontSize = 14.sp, color = Good) }
-            steam.error?.let { Text(it, fontSize = 14.sp, color = Bad) }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                IsatButton("SEND ACHIEVEMENTS", enabled = !steam.running, onClick = { SteamAccount.sync(local) })
-                IsatButton("SIGN OUT", enabled = !steam.running, onClick = { SteamAccount.signOut() })
+private fun ModsPage(gameDir: String, first: FocusRequester) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var mods by remember { mutableStateOf(Mods.list(ctx, gameDir)) }
+    var selected by remember { mutableStateOf(mods.firstOrNull()?.name) }
+    var busy by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var confirmRemove by remember { mutableStateOf<String?>(null) }
+
+    fun added(r: ModInstall.Result) {
+        busy = false
+        mods = Mods.list(ctx, gameDir)
+        if (r.name != null) selected = r.name
+        note = r.message to (r.name != null)
+    }
+    val pickZip = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true; note = "Copying the mod…" to true
+        scope.launch { added(withContext(Dispatchers.IO) { ModInstall.addZip(ctx, gameDir, uri) }) }
+    }
+    val pickFolder = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true; note = "Copying the mod…" to true
+        scope.launch { added(withContext(Dispatchers.IO) { ModInstall.addFolder(ctx, gameDir, uri) }) }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Card("MODS FOUND", Modifier.weight(1f).fillMaxHeight()) {
+                if (mods.isEmpty()) Line("None yet. Add one below.", Dim)
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    mods.forEachIndexed { i, m ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            IsatButton(
+                                // The action; the tag after the name shows the state.
+                                if (m.on) "TURN OFF" else "TURN ON",
+                                onClick = {
+                                    Mods.setOn(ctx, m.name, !m.on)
+                                    mods = Mods.list(ctx, gameDir)
+                                },
+                                Modifier.width(124.dp).onFocusChanged { if (it.isFocused) { selected = m.name; confirmRemove = null } },
+                                enabled = !busy,
+                                focus = if (i == 0) first else null,
+                            )
+                            Text(m.known?.title ?: m.name, Modifier.weight(1f, fill = false), fontSize = 15.sp, color = if (m.on) Ink else Dim, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            // The state stays readable while the button is focused (white).
+                            Text(if (m.on) "ON" else "OFF", fontSize = 12.sp, color = if (m.on) Good else Dim, letterSpacing = 2.sp)
+                        }
+                    }
+                }
+                // Adding sits with the list it adds to.
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    IsatButton("+ ADD ZIP", enabled = !busy, onClick = { note = null; pickZip.launch(arrayOf("*/*")) })
+                    IsatButton("+ ADD FOLDER", enabled = !busy, onClick = { note = null; pickFolder.launch(null) })
+                }
+                val n = note
+                if (n != null) Line(n.first, if (n.second) Good else Bad, small = true, lines = 3)
+                else Line("A ZIP as downloaded, or an unzipped folder, with a www folder inside.", Dim, small = true, lines = 2)
             }
-            Spacer(Modifier.height(10.dp))
-            Text("CLOUD SAVES", fontSize = 13.sp, color = Dim, letterSpacing = 2.sp)
-            Text(
-                if (steam.cloudOn) "On: saves come in from Steam when this screen opens and go up when you leave the game. " +
-                    "Newest wins; a copy goes to save-backups first." +
-                    (if (steam.cloudAt > 0) " Last sync ${whenText(steam.cloudAt)}." else " Not synced yet.")
-                else "Off: saves stay on this device only.",
-                fontSize = 14.sp, color = Dim,
-            )
-            steam.cloudNote?.let { Text(it, fontSize = 14.sp, color = Good) }
-            steam.cloudError?.let { Text(it, fontSize = 14.sp, color = Bad) }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (steam.cloudOn) IsatButton("SYNC NOW", enabled = !steam.running, onClick = { SteamAccount.syncSaves(gameDir, full = true) })
-                IsatButton(if (steam.cloudOn) "TURN OFF" else "TURN ON", enabled = !steam.running, onClick = { SteamAccount.setCloudOn(!steam.cloudOn) })
+            val m = mods.firstOrNull { it.name == selected }
+            Card((m?.known?.title ?: m?.name)?.uppercase() ?: "ABOUT MODS", Modifier.weight(1f).fillMaxHeight()) {
+                when {
+                    m == null -> Line("Mods are optional changes to the game made by other players. You download them yourself; the app never ships them. A mod you turn OFF stays here for later.", Dim, lines = 5)
+                    m.known != null -> {
+                        Line("Known mod · the app adjusts to it", Good, small = true)
+                        Line(m.known.what, lines = 5)
+                        Line(m.known.source, Dim, small = true)
+                    }
+                    else -> {
+                        Line("Unknown to this app: it may not work.", Bad, small = true)
+                        Line("Its files are used over the game's own while it's ON. If something breaks, turn it OFF.", Dim, lines = 4)
+                    }
+                }
+                if (m != null) {
+                    Line(if (m.on) "ON · used from the next PLAY" else "OFF · kept, not used", if (m.on) Good else Dim, small = true)
+                    // Destructive, so apart from the info at the bottom of the card.
+                    Spacer(Modifier.weight(1f))
+                    IsatButton(
+                        if (confirmRemove == m.name) "PRESS AGAIN TO DELETE" else "REMOVE",
+                        enabled = !busy,
+                        onClick = {
+                            if (confirmRemove != m.name) { confirmRemove = m.name; return@IsatButton }
+                            confirmRemove = null
+                            val ok = ModInstall.remove(ctx, gameDir, m.name)
+                            mods = Mods.list(ctx, gameDir)
+                            selected = mods.firstOrNull()?.name
+                            note = (if (ok) "Removed \"${m.name}\" from this device." else "Couldn't remove \"${m.name}\".") to ok
+                        },
+                    )
+                }
             }
-            Spacer(Modifier.height(10.dp))
-            Text("SHOW AS PLAYING", fontSize = 13.sp, color = Dim, letterSpacing = 2.sp)
-            Text(
-                if (steam.playingOn) "On: while you play, Steam shows you in In Stars and Time and counts the hours (online only)."
-                else "Off: Steam doesn't show that you're playing and counts no hours.",
-                fontSize = 14.sp, color = Dim,
-            )
-            IsatButton(if (steam.playingOn) "TURN OFF" else "TURN ON", onClick = { SteamAccount.setPlayingOn(!steam.playingOn) })
-        } else {
-            Text(
-                "Sign in with the Steam app on your phone (scan a QR code). Then the Achievements screen shows " +
-                    "every achievement with its real icon, the ones you get here go to your Steam account, and " +
-                    "your saves sync with Steam Cloud. The login stays on this device, encrypted.",
-                fontSize = 14.sp, color = Dim,
-            )
-            if (steam.running) {
-                if (steam.step.isNotEmpty()) Text(steam.step, fontSize = 14.sp)
-                steam.qrUrl?.let { QrCode(it, Modifier.width(240.dp).height(240.dp)) }
-                IsatButton("CANCEL", onClick = { SteamAccount.cancel() })
-            } else {
-                IsatButton("SIGN IN WITH STEAM", onClick = { SteamAccount.signIn(local, gameDir) })
-            }
-            steam.error?.let { Text(it, fontSize = 14.sp, color = Bad) }
         }
+        if (GameActivity.resumable) Line("A game is open: quit it from the game's menu for a change to apply.", Dim, small = true)
     }
 }
 
@@ -349,8 +556,10 @@ class LauncherPresentation(
                             Text("✦", fontSize = 54.sp, color = Ink.copy(alpha = 0.85f))
                             Spacer(Modifier.height(10.dp))
                             Text("IN STARS AND TIME", fontSize = 14.sp, color = Dim, letterSpacing = 4.sp)
-                            Spacer(Modifier.height(36.dp))
-                            Text(text, fontSize = 16.sp, color = Ink.copy(alpha = 0.8f), letterSpacing = 2.sp)
+                            if (text.isNotEmpty()) {
+                                Spacer(Modifier.height(36.dp))
+                                Text(text, fontSize = 16.sp, color = Ink.copy(alpha = 0.8f), letterSpacing = 2.sp, textAlign = TextAlign.Center)
+                            }
                         }
                     }
                 }

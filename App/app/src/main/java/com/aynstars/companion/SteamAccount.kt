@@ -25,6 +25,7 @@ import `in`.dragonbra.javasteam.steam.steamclient.callbackmgr.CallbackManager
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.ConnectedCallback
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback
 import `in`.dragonbra.javasteam.steam.steamclient.configuration.SteamConfiguration
+import `in`.dragonbra.javasteam.networking.steam3.ProtocolTypes
 import `in`.dragonbra.javasteam.types.KeyValue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +39,13 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Logon answers that mean "this server is busy, try again" (EResult, checked in javasteam-1.5.0.jar). */
 private val RETRY_LATER = setOf(EResult.ServiceUnavailable, EResult.TryAnotherCM, EResult.Busy, EResult.Timeout)
+
+/**
+ * Steam connection settings for every session of this app: WebSocket only. Since about
+ * 2026-12-16 Steam's TCP servers answer every logon with ServiceUnavailable (seen here and in
+ * other Steam clients' bug reports); JavaSteam 1.5.0's default included TCP.
+ */
+internal fun steamConfig(): SteamConfiguration = SteamConfiguration.create { it.withProtocolTypes(ProtocolTypes.WEB_SOCKET) }
 
 /**
  * The app as its own Steam client for In Stars and Time's achievements (PLAN: Steam achievements;
@@ -205,7 +213,7 @@ object SteamAccount {
                 update { it.copy(account = null, error = "The saved Steam login couldn't be read. Sign in again.") }
                 return
             }
-            val config = SteamConfiguration.createDefault()
+            val config = steamConfig()
             val client = SteamClient(config)
             val manager = CallbackManager(client)
             val user = client.getHandler(SteamUser::class.java)!!
@@ -254,7 +262,7 @@ object SteamAccount {
                             val unknown = ids.filter { it !in byName }
                             if (todo.isEmpty()) {
                                 saveOnSteam(ids.filter { it in unlocked }.toSet())
-                                finish(note = if (unknown.isEmpty()) (if (qr) "Signed in. " else "Signed in without a QR code. ") + "Steam is up to date (${unlocked.size} of ${names.size} on your account)." else "${unknown.size} not in Steam's list (skipped).")
+                                finish(note = if (unknown.isEmpty()) "Steam is up to date." else "${unknown.size} not in Steam's list (skipped).")
                                 return
                             }
                             // New value per stat = what Steam has now + the new bits.

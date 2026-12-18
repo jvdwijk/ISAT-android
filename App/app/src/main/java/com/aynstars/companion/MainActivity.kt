@@ -66,6 +66,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // L2/R2 switch the settings pages (LauncherTabs); everything else as usual.
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
+        LauncherTabs.onKey(event) || super.dispatchKeyEvent(event)
+
+    override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        LauncherTabs.onMotion(event)
+        return super.dispatchGenericMotionEvent(event)
+    }
+
     override fun onStart() {
         super.onStart()
         if (leaving || bottom != null) return
@@ -90,7 +99,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Page { READY, SETTINGS }
+private enum class Page { READY, STEAM, MODS }
 
 /**
  * Checks everything by itself and offers one action per missing piece:
@@ -154,7 +163,7 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
         setHint(
             when {
                 !dirOk -> "Finish setup on the top screen"
-                page == Page.SETTINGS -> "Saves & Steam open on the top screen"
+                page == Page.STEAM || page == Page.MODS -> ""
                 else -> "Press Ⓐ to play"
             },
         )
@@ -163,8 +172,9 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
     val font = remember(dirOk, gameDir) { if (dirOk) { GameAssets.init(gameDir); GameAssets.font } else null }
     ProvideTextStyle(LocalTextStyle.current.copy(color = Ink, fontFamily = font ?: FontFamily.Monospace)) {
         when {
-            dirOk && page == Page.SETTINGS -> SettingsPage(gameDir, onBack = { page = Page.READY })
-            dirOk -> ReadyScreen(onPlay = onPlay, onSettings = { page = Page.SETTINGS })
+            dirOk && (page == Page.STEAM || page == Page.MODS) ->
+                SettingsPage(gameDir, if (page == Page.MODS) SettingsTab.MODS else SettingsTab.STEAM, onBack = { page = Page.READY })
+            dirOk -> ReadyScreen(gameDir, onPlay = onPlay, onSettings = { page = if (it == SettingsTab.MODS) Page.MODS else Page.STEAM })
             else -> SetupFrame {
                 if (!storageOk) {
                     Text("STEP 1 OF 2 · STORAGE ACCESS", fontSize = 16.sp, letterSpacing = 2.sp)

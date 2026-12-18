@@ -19,7 +19,6 @@ import `in`.dragonbra.javasteam.steam.steamclient.SteamClient
 import `in`.dragonbra.javasteam.steam.steamclient.callbackmgr.CallbackManager
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.ConnectedCallback
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback
-import `in`.dragonbra.javasteam.steam.steamclient.configuration.SteamConfiguration
 
 /**
  * "In-Game: In Stars and Time" on Steam, and with it Steam's play time (player, 2026-12-15).
@@ -79,7 +78,7 @@ object SteamPresence {
     /** One connection, until [stop] or a disconnect. False = don't try again. */
     private fun session(r: Run, onOnline: () -> Unit): Boolean {
         val (account, token) = SteamAccount.login() ?: return false
-        val client = SteamClient(SteamConfiguration.createDefault())
+        val client = SteamClient(steamConfig())
         val manager = CallbackManager(client)
         val user = client.getHandler(SteamUser::class.java)!!
         val friends = client.getHandler(SteamFriends::class.java)!!
