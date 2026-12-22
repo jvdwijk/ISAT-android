@@ -138,7 +138,9 @@ private fun Page(
 private fun Detail(s: GameState, m: Member, preview: (Int, Int, String, Int) -> Unit, equip: (Int, Int, String, Int) -> Unit) {
     var openSlot by remember { mutableIntStateOf(-1) }
     var choice by remember { mutableStateOf<Choice?>(null) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    val scroll = rememberScrollState()
+    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(m.name.uppercase(), fontSize = 17.sp, modifier = Modifier.weight(1f))
             if (!m.extra) Text("LV ${m.level}", fontSize = 13.sp, color = Dim)
@@ -201,6 +203,8 @@ private fun Detail(s: GameState, m: Member, preview: (Int, Int, String, Int) -> 
                 }
             }
         }
+    }
+    MoreEdges(scroll)
     }
 }
 

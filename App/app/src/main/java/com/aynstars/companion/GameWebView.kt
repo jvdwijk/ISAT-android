@@ -66,6 +66,11 @@ class GameWebView(
             cacheMode = WebSettings.LOAD_NO_CACHE
             loadsImagesAutomatically = true
             mediaPlaybackRequiresUserGesture = false
+            // A pinch or two-finger touch zoomed the whole page in Omori Dual Space (0.6.52); the
+            // WebView allows zoom unless told otherwise. A possible 2nd cause of our zoomed picture.
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
         }
     }
 

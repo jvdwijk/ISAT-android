@@ -64,6 +64,7 @@ fun DialogueScreen(lines: List<Line>, title: String?, close: (() -> Unit)?) {
             }
             return@Column
         }
+        Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state = list, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Keyed by the box's FIRST line: it stays the same while the speaker adds lines (keying by
             // the last line re-created the box on every new line: a flash, player 2026-12-12).
@@ -75,6 +76,8 @@ fun DialogueScreen(lines: List<Line>, title: String?, close: (() -> Unit)?) {
                     if (older != null && older.conv != g.conv) Divider()
                 }
             }
+        }
+        MoreEdges(list)
         }
     }
 }

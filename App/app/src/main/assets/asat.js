@@ -531,6 +531,8 @@ asat.OPTIONS = [
         help: "Rumble on hits, falls in battle, screen shakes and new achievements." },
     { symbol: "asatDimIdle", name: "Dim When Idle", values: ["OFF", "1 MIN", "5 MIN"], def: 2,
         help: "Bottom screen goes dark after that long without input. Never in battle." },
+    { symbol: "asatTouch", name: "Touch", values: ["OFF", "ON"], def: 1, // player's pick, 2026-12-23
+        help: "Tap menus, choices and text on the top screen. Tap outside a menu to go back." },
 ];
 asat.optionDef = (symbol) => asat.OPTIONS.find((o) => o.symbol === symbol);
 /** True once ConfigManager has applied the saved settings (or found none). */
@@ -764,6 +766,307 @@ nwcompat.patches.push({
                 this.alpha = 0;
             };
         }
+    },
+});
+
+// Tap a foe on the TOP screen to target it (player, 2026-12-20; like Omori Dual Space): one tap =
+// select + OK. Only while the game asks for a foe. The game's TouchInput stays dead in our WebView
+// (checked 2026-12-20: x, y stay 0 after a tap), so listen for the tap ourselves and handle it on
+// the next battle frame. The sprite's place comes from its world position, so it also fits the
+// widescreen mod's shifted battles. Overlapping foes: the one whose middle is nearest.
+asat.FOE_TAP_PAD = 12;
+asat.foeAt = (enemies, x, y) => {
+    let best = -1, bestDist = Infinity;
+    enemies.forEach((e, i) => {
+        const sp = e && e.battler ? e.battler() : null;
+        if (!sp || !e.isAlive() || !sp.visible) return;
+        const m = sp.worldTransform;
+        const w = e.spriteWidth() * Math.abs(m.a), h = e.spriteHeight() * Math.abs(m.d);
+        const left = m.tx - w * sp.anchor.x, top = m.ty - h * sp.anchor.y, pad = asat.FOE_TAP_PAD;
+        if (x < left - pad || x >= left + w + pad || y < top - pad || y >= top + h + pad) return;
+        const dist = Math.hypot(x - (left + w / 2), y - (top + h / 2));
+        if (dist < bestDist) { best = i; bestDist = dist; }
+    });
+    return best;
+};
+nwcompat.patches.push({
+    stage: "onload",
+    target: "common",
+    name: "asat-tap-foes",
+    patch: () => {
+        let tap = null;
+        document.addEventListener("pointerdown", (e) => {
+            if (!(SceneManager._scene instanceof Scene_Battle)) return;
+            tap = { x: Graphics.pageToCanvasX(e.pageX), y: Graphics.pageToCanvasY(e.pageY) };
+        }, true);
+        const update = Scene_Battle.prototype.update;
+        Scene_Battle.prototype.update = function () {
+            const t = tap;
+            tap = null;
+            if (t) {
+                try {
+                    const p = asat.activeInput();
+                    const i = p && p[0] === "enemy" ? asat.foeAt(p[1]._enemies || [], t.x, t.y) : -1;
+                    if (i >= 0) asat.tapRow("enemy", i);
+                } catch (e) {}
+            }
+            return update.apply(this, arguments);
+        };
+    },
+});
+
+
+// TOUCH (OPTIONS → Thor, port of Omori Dual Space 0.6.50+, player's pick 2026-12-23): tapping
+// menus and dialogue on the top screen. nwcompat's virtual gamepad (patches/common/gamepad.js)
+// wraps every TouchInput handler in `this._touchInputEnabled && !Draggable.inEditMode`, with the
+// switch off, so the game never saw a tap (0.1.23: TouchInput.x stayed 0). Our option drives
+// that switch; RPG Maker's own menu tapping then works (tap = cursor there, tap the selected
+// entry = OK). On top of it:
+//  - No tap-to-walk on the map, no two-finger cancel (it zoomed the page / opened the menu).
+//  - Windows that aren't shown ignore taps: not visible, or drawn at alpha 0 (our battle skill
+//    and item lists, asat-battle-lists: they live on the 2nd screen).
+//  - Battle targets keep 0.1.23's own tap code (asat-tap-foes); the game's target windows take no
+//    taps, so a foe is never picked twice.
+//  - Tap outside the active menu = back (B). Not in battle, not on choices / number input /
+//    item choice, where "cancel" would be an answer. A tap on another menu panel that's showing
+//    = A on the active menu (Omori 0.6.60), unless you came from that panel.
+//  - A quick tap advances text (RPG Maker wanted the finger still down a frame later).
+nwcompat.patches.push({
+    stage: "onload",
+    target: "common",
+    name: "asat-touch",
+    patch: () => {
+        const on = () => { try { return asat.option("asatTouch") === 1; } catch (e) { return false; } };
+        Object.defineProperty(TouchInput, "_touchInputEnabled", { configurable: true, get: on, set() {} });
+
+        Scene_Map.prototype.processMapTouch = function () {};
+        TouchInput.isCancelled = function () { return false; };
+
+        const shown = (w) => {
+            for (let o = w; o; o = o.parent) if (!o.visible || o.alpha <= 0) return false;
+            return true;
+        };
+        const noBack = ["Window_ChoiceList", "Window_NumberInput", "Window_EventItem"];
+        let lastOk = null, lastOkFrame = 0;
+        const processOk = Window_Selectable.prototype.processOk;
+        Window_Selectable.prototype.processOk = function () {
+            lastOk = this;
+            lastOkFrame = Graphics.frameCount;
+            return processOk.apply(this, arguments);
+        };
+        const activate = Window_Selectable.prototype.activate;
+        Window_Selectable.prototype.activate = function () {
+            if (lastOk && lastOk !== this && !lastOk.active && Graphics.frameCount - lastOkFrame <= 60) this._asatFrom = lastOk;
+            lastOk = null;
+            return activate.apply(this, arguments);
+        };
+        const cameFrom = (w, p) => {
+            for (let f = w._asatFrom, n = 0; f && n < 10; f = f._asatFrom, n++) if (f === p) return true;
+            return false;
+        };
+        const shownPanelTouched = (active) => {
+            let hit = null;
+            const walk = (o) => {
+                for (const c of o.children || []) {
+                    if (hit) return;
+                    if (c !== active && c instanceof Window_Selectable && !c.active && shown(c) &&
+                        c.isOpen() && c.isTouchedInsideFrame()) { hit = c; return; }
+                    walk(c);
+                }
+            };
+            walk(SceneManager._scene);
+            return !!hit && !cameFrom(active, hit);
+        };
+        const processTouch = Window_Selectable.prototype.processTouch;
+        Window_Selectable.prototype.processTouch = function () {
+            if (!shown(this)) { this._touching = false; return; }
+            if (this.isOpenAndActive() && TouchInput.isTriggered() && !this.isTouchedInsideFrame() &&
+                !(SceneManager._scene instanceof Scene_Battle) && !noBack.some((n) => window[n] && this instanceof window[n]) &&
+                this.isCancelEnabled()) {
+                const open = shownPanelTouched(this);
+                TouchInput._triggered = false;
+                if (open) {
+                    if (this.isCurrentItemEnabled()) this.processOk();
+                    else this.playBuzzerSound();
+                    return;
+                }
+                this.processCancel();
+                return;
+            }
+            return processTouch.apply(this, arguments);
+        };
+        const msgTriggered = Window_Message.prototype.isTriggered;
+        Window_Message.prototype.isTriggered = function () {
+            return msgTriggered.apply(this, arguments) || (on() && TouchInput.isTriggered());
+        };
+        for (const n of ["Window_BattleEnemy", "Window_BattleActor"]) {
+            if (window[n]) window[n].prototype.processTouch = function () {};
+        }
+        asat.touchOn = on;
+    },
+});
+
+// TOUCH in OPTIONS and gear (0.1.28, from Omori Dual Space 0.6.59 / 0.6.61).
+//  - OPTIONS (YEP_OptionsCore): a tap in a row's value column sets it: left half = left, right
+//    half = right (two-value rows draw both words side by side, so a tap picks the word; our
+//    ◀ VALUE ▶ rows step that way). Volume bars follow the finger: touch = that volume, drag
+//    keeps setting it (5 % steps). A tap on the name still points / opens like any menu.
+//  - Gear (YEP_EquipCore): its "tap the stats panel to flip pages" check used the panel's own
+//    x / y (and x + width as the width), so with the 16:9 mod it was 152 px off. Now through the
+//    panel's place on screen.
+nwcompat.patches.push({
+    stage: "onload",
+    target: "common",
+    name: "asat-touch-options",
+    patch: () => {
+        if (window.Window_Options) {
+            const O = Window_Options.prototype;
+            const onTouch = O.onTouch;
+            const isVolume = function (sym) {
+                return /Volume$/.test(String(sym || "")) && typeof this.getConfigValue(sym) === "number";
+            };
+            const where = function () {
+                const lx = this.canvasToLocalX(TouchInput.x), ly = this.canvasToLocalY(TouchInput.y);
+                return { hit: this.hitTest(lx, ly), cx: lx - this.padding + this._scrollX };
+            };
+            const statusOf = function (row) {
+                const r = this.itemRectForText(row);
+                const sw = this.statusWidth();
+                return { left: r.x + r.width - sw, width: sw };
+            };
+            const setVolume = function (row, cx) {
+                const sym = this.commandSymbol(row);
+                const st = statusOf.call(this, row);
+                const v = Math.max(0, Math.min(100, Math.round(((cx - st.left) / st.width) * 20) * 5));
+                if (v !== this.getConfigValue(sym)) this.changeValue(sym, v);
+            };
+            O.onTouch = function (triggered) {
+                if (!asat.touchOn || !asat.touchOn()) return onTouch.apply(this, arguments);
+                const p = where.call(this);
+                if (triggered) {
+                    this._asatBar = -1;
+                    if (p.hit >= 0) {
+                        const st = statusOf.call(this, p.hit);
+                        if (p.cx >= st.left) {
+                            if (p.hit !== this.index()) this.select(p.hit);
+                            const sym = this.commandSymbol(p.hit);
+                            if (!this.isCommandEnabled(p.hit)) { this.playBuzzerSound(); return; }
+                            if (isVolume.call(this, sym)) {
+                                this._asatBar = p.hit;
+                                setVolume.call(this, p.hit, p.cx);
+                            } else if (p.cx < st.left + st.width / 2) {
+                                this.cursorLeft(false);
+                            } else {
+                                this.cursorRight(false);
+                            }
+                            return;
+                        }
+                    }
+                } else if (this._asatBar >= 0) {
+                    setVolume.call(this, this._asatBar, p.cx);
+                    return;
+                }
+                return onTouch.apply(this, arguments);
+            };
+        }
+        if (window.Scene_Equip && Scene_Equip.prototype.isLowerWindowTouched) {
+            Scene_Equip.prototype.isLowerWindowTouched = function () {
+                const w = this._compareWindow;
+                // Window_StatCompare is a plain Window_Base: no isTouchedInsideFrame (crashed 0.1.28).
+                if (!w || !w.visible || !TouchInput.isTriggered()) return false;
+                const p = w.worldTransform.applyInverse(new PIXI.Point(TouchInput.x, TouchInput.y));
+                return p.x >= 0 && p.y >= 0 && p.x < w.width && p.y < w.height;
+            };
+        }
+    },
+});
+
+// TOUCH in the save / load list (Window_SavefileList, YEP_SaveCore), from Omori Dual Space 0.6.57
+// (player there: "you should still be able to swipe in your saves list. so swipe, tap and
+// another tap to confirm"). RPG Maker's own handling picked rows while the finger moved, so a
+// swipe moved the cursor or even opened LOAD / SAVE / DELETE (0.1.26 test). Now a drag scrolls
+// the list by whole rows with the finger; a tap only counts on release without a drag: a new
+// file = cursor there, the file under the cursor = OK. Taps beside the list go to the shared
+// handling (back).
+nwcompat.patches.push({
+    stage: "onload",
+    target: "common",
+    name: "asat-touch-files",
+    patch: () => {
+        if (!window.Window_SavefileList) return;
+        const DRAG = 8; // game px before a touch counts as a swipe
+        const P = Window_SavefileList.prototype;
+        const shared = Window_Selectable.prototype.processTouch; // asat-touch's (back, hidden)
+        const rowAt = function () {
+            const x = this.canvasToLocalX(TouchInput.x), y = this.canvasToLocalY(TouchInput.y);
+            return this.hitTest(x, y);
+        };
+        P.processTouch = function () {
+            const g = this._asatGesture;
+            if (!asat.touchOn || !asat.touchOn() || !this.isOpenAndActive()) {
+                this._asatGesture = null;
+                return shared.apply(this, arguments);
+            }
+            if (TouchInput.isTriggered() && this.isTouchedInsideFrame()) {
+                this._asatGesture = { y0: TouchInput.y, rows: 0, row: rowAt.call(this), dragged: false };
+                return;
+            }
+            if (g) {
+                if (TouchInput.isPressed()) {
+                    const dy = TouchInput.y - g.y0;
+                    if (!g.dragged && Math.abs(dy) > DRAG) g.dragged = true;
+                    if (g.dragged) {
+                        // Finger up = later files come into view (the list moves with the finger).
+                        const rows = Math.trunc(-dy / this.itemHeight());
+                        if (rows !== g.rows) {
+                            this.setTopRow(this.topRow() + rows - g.rows);
+                            g.rows = rows;
+                        }
+                    }
+                    return;
+                }
+                this._asatGesture = null;
+                if (!g.dragged && g.row >= 0) {
+                    if (g.row === this.index()) {
+                        if (this.isCurrentItemEnabled()) this.processOk(); else this.playBuzzerSound();
+                    } else {
+                        this.select(g.row);
+                        SoundManager.playCursor();
+                    }
+                }
+                return;
+            }
+            return shared.apply(this, arguments);
+        };
+    },
+});
+
+// TOUCH in the pause menu (MOG_SceneMenu): the menu has its own tapping (a command icon = open
+// it, a party portrait = pick, the arrows = scroll), but checks taps against each sprite's own
+// x / y. With the 16:9 mod the menu sits 152 px to the right, so every tap missed (0.1.26 test:
+// icon at x 213 in the menu, 365 on screen). Taps now go through the sprite's place on screen.
+// A tap that hits nothing = back (B), like the other menus.
+nwcompat.patches.push({
+    stage: "onload",
+    target: "common",
+    name: "asat-touch-menu",
+    patch: () => {
+        if (!Scene_Menu.prototype.isOnSprite || !Scene_Menu.prototype.checkTouchOnSprites) return;
+        Scene_Menu.prototype.isOnSprite = function (sprite) {
+            if (!sprite || !sprite.bitmap || sprite.visible === false || sprite.opacity === 0) return false;
+            const cw = sprite.bitmap.width / 2, ch = sprite.bitmap.height / 2;
+            const p = sprite.worldTransform.applyInverse(new PIXI.Point(TouchInput.x, TouchInput.y));
+            return p.x >= -cw && p.x <= cw && p.y >= -ch && p.y <= ch;
+        };
+        const check = Scene_Menu.prototype.checkTouchOnSprites;
+        Scene_Menu.prototype.checkTouchOnSprites = function () {
+            const list = this._statusWindow && this._statusWindow.active
+                ? (this._selection || []).concat(this._arrow || [])
+                : (this._commands || []);
+            if (list.some((sp) => this.isOnSprite(sp))) return check.apply(this, arguments);
+            const w = this._statusWindow && this._statusWindow.active ? this._statusWindow : this._commandWindow;
+            if (w && w.active && w.isCancelEnabled()) w.processCancel();
+        };
     },
 });
 
@@ -1529,6 +1832,21 @@ nwcompat.patches.push({
                 }
             }
         };
+        // TOUCH (0.1.28): a tap on the hidden achievement under the cursor shows / hides it, like X.
+        Window_AsatAchGrid.prototype.onTouch = function (triggered) {
+            if (triggered && this.active && asat.touchOn && asat.touchOn()) {
+                const hit = this.hitTest(this.canvasToLocalX(TouchInput.x), this.canvasToLocalY(TouchInput.y));
+                const a = this.item();
+                if (hit >= 0 && hit === this.index() && a && a.hidden && !asat.achUnlocked(a)) {
+                    this.revealed[a.id] = !this.revealed[a.id];
+                    SoundManager.playCursor();
+                    this.redrawItem(this.index());
+                    this.updateHelp();
+                    return;
+                }
+            }
+            return Window_Selectable.prototype.onTouch.apply(this, arguments);
+        };
         Window_AsatAchGrid.prototype.updateHelp = function () {
             if (this._helpWindow) this._helpWindow.setItem(this.item(), this.revealed);
         };
@@ -1559,7 +1877,7 @@ nwcompat.patches.push({
             this.contents.fontSize = this.standardFontSize();
             this.drawText(v.secret ? "Hidden achievement" : a.name, tx, 0, w - sw - 12);
             this.contents.fontSize = 22;
-            const text = v.secret ? "Press X to show its name and description." : a.desc;
+            const text = v.secret ? "Press X (or tap it again) to show its name and description." : a.desc;
             const words = String(text || "").split(/\s+/);
             const lines = [];
             let line = "";

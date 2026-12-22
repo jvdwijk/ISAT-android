@@ -435,7 +435,9 @@ private fun ModsPage(gameDir: String, first: FocusRequester) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Card("MODS FOUND", Modifier.weight(1f).fillMaxHeight()) {
                 if (mods.isEmpty()) Line("None yet. Add one below.", Dim)
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val modScroll = rememberScrollState()
+                Box(Modifier.weight(1f)) {
+                Column(Modifier.fillMaxSize().verticalScroll(modScroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     mods.forEachIndexed { i, m ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             IsatButton(
@@ -454,6 +456,8 @@ private fun ModsPage(gameDir: String, first: FocusRequester) {
                             Text(if (m.on) "ON" else "OFF", fontSize = 12.sp, color = if (m.on) Good else Dim, letterSpacing = 2.sp)
                         }
                     }
+                }
+                MoreEdges(modScroll)
                 }
                 // Adding sits with the list it adds to.
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

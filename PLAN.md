@@ -8,7 +8,7 @@ Compose `Presentation` on the bottom screen.
 
 - **Name:** "Ayn Stars And Time" (folder name). Package `com.aynstars.companion`, code names
   `asat` (JS object `asat`, native bridge `asatNative`, patch file `assets/asat.js`).
-- **Status (2026-12-18): 0.1.21, versionCode 50.** (0.1.21: the mod's list button names the action, TURN OFF / TURN ON (124dp); the ON/OFF tag and status line show the state; MODS cards are equal width so the full name fits. Checked on screen by Claude. 0.1.20: MODS page tidied: + ADD ZIP / + ADD FOLDER and the hint moved into the MODS FOUND card under the list; REMOVE at the bottom of the right card, under the ON/OFF line; known mods show their real name ("16:9 Widescreen", Mods.Known.title); a green ON / grey OFF tag after each name so the state reads while its button is focused. Checked on screen by Claude: fits, d-pad down from the list reaches + ADD ZIP, right goes + ADD FOLDER then REMOVE. 0.1.19: STEAM & SAVES page fits the screen without scrolling (rows share the height, top row 1.3x, buttons at the bottom of each card); SEND ACHIEVEMENTS greyed out when everything is on Steam, focus then starts on SYNC NOW; shorter lines ("Steam is up to date.", "Achievements on Steam: X of Y", "On · Steam shows you in-game", "5 saves"); game-folder line dropped. 0.1.18: no hint on the bottom screen while the settings pages are open (it wrapped off-centre); other bottom hints centred. 0.1.17: MODS page has + ADD ZIP / + ADD FOLDER (Android picker; copies the part from the www folder on into mods/<name>/www via a hidden .adding- folder, 1 GB limit, rejects .. paths, works with Windows-made zips with backslashes; new mods start OFF) and REMOVE (press twice; deletes only that mod folder). ON/OFF per mod keeps the files. Code in ModInstall.kt. Tested by Claude: add zip, remove, add folder all work. 0.1.16: settings split into two pages, STEAM & SAVES (2x2 cards: account, cloud saves, show as playing, backups) and MODS (list with ON/OFF + info card); switch by tapping the tab, swiping, or L2/R2; launcher has two buttons, STEAM & SAVES and MODS. Tested by Claude: tabs, R2, swipe all work. 0.1.15: save/load and other framed menus drew only their last window with the widescreen mod, fixed, see "Mods". 0.1.14: zoom bug found and fixed, see "Zoomed-in picture". 0.1.13: optional mods, see "Mods"; the Nexus 16:9 widescreen mod in mods/16x9-Widescreen, left ON after Claude's test. 0.1.12: view diary for the zoom bug, see "Zoomed-in picture". 0.1.11: Steam over WebSocket only, see "Steam TCP logons refused". 0.1.10: Start opens the menu too, sent as the game's own button 9 "escape" instead of B. 0.1.8/0.1.9: in-game status + play time on Steam, see "In-game on Steam"; "Going to Steam" line gone from the achievement card. 0.1.7: new achievements show only the 2nd-screen card, no popup on top. 0.1.6: achievement unlocks fixed, see "Achievement unlocks never fired". 0.1.5: cheaper STARS side bars, see "Performance and the 60 fps cap". 0.1.4: launcher name is now "ISAT-android" (player's pick; the folder, package and in-app texts keep the old name); git repo started by the player, root .gitignore added. 0.1.3: 60 fps draw cap, about 30% less power; see "Performance and the 60 fps cap". 0.1.2: answers without quotes or "YOU CHOSE" label; Siffrin's box text right-aligned. 0.1.1: an answer right after Siffrin's lines goes into his box, one portrait (player: it showed twice). 0.1.0: Siffrin's lines on the right (name + portrait), his portrait beside chosen answers, Side Bars default STARS; see "0.1.0". 0.0.28: title Quit closes the app, sleep pauses the music, bust-only portraits, answers after hidden choices; see "0.0.28 fixes". 0.0.24–0.0.27: battle screen rework, see "Battle layout = the game's". 0.0.23: face-sheet portraits in the dialogue view are cropped to the one face the game showed, see "Face sheets". 0.0.22: dialogue boxes show a speaker's newest line on top, like the box order; chosen answers drop ALOE_ConditionalChoices' `<<condition>>` tags. 0.0.20/0.0.21: see their sections below.) (0.0.16: bottom-screen stars drift and twinkle on quiet screens; 0.0.17: Side Bars BLACK became STARS, the same sky in the bars, dimmed with game fades; 0.0.18–0.0.19: new launcher, see "Launcher redesign".) Features 1–5 + comfort items (0.0.2–0.0.3),
+- **Status (2026-12-23): 0.1.29, versionCode 58.** (0.1.29: fix, a tap on the gear stats panel crashed the game in 0.1.28. 0.1.28: TOUCH in OPTIONS, gear and Achievements, port step 2c; tested by Claude. 0.1.27: TOUCH on the title, save list and choices, port step 2b; tested by Claude. 0.1.26: TOUCH setting, port step 2a, see "2a" below; tested by Claude. 0.1.25: "▲/▼ more" scroll hints (port step 4). 0.1.24: page zoom off (port step 1). Both installed, not yet seen on screen (OMORI was open on the Thor). 0.1.23: tap a foe on the top screen to target it, see "0.1.23 — tap foes"; the 0.1.22 hit and victory cards removed. 0.1.21: the mod's list button names the action, TURN OFF / TURN ON (124dp); the ON/OFF tag and status line show the state; MODS cards are equal width so the full name fits. Checked on screen by Claude. 0.1.20: MODS page tidied: + ADD ZIP / + ADD FOLDER and the hint moved into the MODS FOUND card under the list; REMOVE at the bottom of the right card, under the ON/OFF line; known mods show their real name ("16:9 Widescreen", Mods.Known.title); a green ON / grey OFF tag after each name so the state reads while its button is focused. Checked on screen by Claude: fits, d-pad down from the list reaches + ADD ZIP, right goes + ADD FOLDER then REMOVE. 0.1.19: STEAM & SAVES page fits the screen without scrolling (rows share the height, top row 1.3x, buttons at the bottom of each card); SEND ACHIEVEMENTS greyed out when everything is on Steam, focus then starts on SYNC NOW; shorter lines ("Steam is up to date.", "Achievements on Steam: X of Y", "On · Steam shows you in-game", "5 saves"); game-folder line dropped. 0.1.18: no hint on the bottom screen while the settings pages are open (it wrapped off-centre); other bottom hints centred. 0.1.17: MODS page has + ADD ZIP / + ADD FOLDER (Android picker; copies the part from the www folder on into mods/<name>/www via a hidden .adding- folder, 1 GB limit, rejects .. paths, works with Windows-made zips with backslashes; new mods start OFF) and REMOVE (press twice; deletes only that mod folder). ON/OFF per mod keeps the files. Code in ModInstall.kt. Tested by Claude: add zip, remove, add folder all work. 0.1.16: settings split into two pages, STEAM & SAVES (2x2 cards: account, cloud saves, show as playing, backups) and MODS (list with ON/OFF + info card); switch by tapping the tab, swiping, or L2/R2; launcher has two buttons, STEAM & SAVES and MODS. Tested by Claude: tabs, R2, swipe all work. 0.1.15: save/load and other framed menus drew only their last window with the widescreen mod, fixed, see "Mods". 0.1.14: zoom bug found and fixed, see "Zoomed-in picture". 0.1.13: optional mods, see "Mods"; the Nexus 16:9 widescreen mod in mods/16x9-Widescreen, left ON after Claude's test. 0.1.12: view diary for the zoom bug, see "Zoomed-in picture". 0.1.11: Steam over WebSocket only, see "Steam TCP logons refused". 0.1.10: Start opens the menu too, sent as the game's own button 9 "escape" instead of B. 0.1.8/0.1.9: in-game status + play time on Steam, see "In-game on Steam"; "Going to Steam" line gone from the achievement card. 0.1.7: new achievements show only the 2nd-screen card, no popup on top. 0.1.6: achievement unlocks fixed, see "Achievement unlocks never fired". 0.1.5: cheaper STARS side bars, see "Performance and the 60 fps cap". 0.1.4: launcher name is now "ISAT-android" (player's pick; the folder, package and in-app texts keep the old name); git repo started by the player, root .gitignore added. 0.1.3: 60 fps draw cap, about 30% less power; see "Performance and the 60 fps cap". 0.1.2: answers without quotes or "YOU CHOSE" label; Siffrin's box text right-aligned. 0.1.1: an answer right after Siffrin's lines goes into his box, one portrait (player: it showed twice). 0.1.0: Siffrin's lines on the right (name + portrait), his portrait beside chosen answers, Side Bars default STARS; see "0.1.0". 0.0.28: title Quit closes the app, sleep pauses the music, bust-only portraits, answers after hidden choices; see "0.0.28 fixes". 0.0.24–0.0.27: battle screen rework, see "Battle layout = the game's". 0.0.23: face-sheet portraits in the dialogue view are cropped to the one face the game showed, see "Face sheets". 0.0.22: dialogue boxes show a speaker's newest line on top, like the box order; chosen answers drop ALOE_ConditionalChoices' `<<condition>>` tags. 0.0.20/0.0.21: see their sections below.) (0.0.16: bottom-screen stars drift and twinkle on quiet screens; 0.0.17: Side Bars BLACK became STARS, the same sky in the bars, dimmed with game fades; 0.0.18–0.0.19: new launcher, see "Launcher redesign".) Features 1–5 + comfort items (0.0.2–0.0.3),
   opening-scene fix (0.0.4), Omori Dual Space ports (0.0.5) + test fixes (0.0.6): tested by
   Claude on the device. 0.0.7/0.0.8 (achievements, rumble, side bars, dim when idle):
   device-tested by Claude on the title screen (section 3). 0.0.9/0.0.10: Steam Cloud saves, upload
@@ -174,6 +174,13 @@ OPTIONS entries: built in 0.0.5 (below).
   order + "your turn in ~N s", not a copy of the bars).
 - Touch commands like Omori Dual Space's (Attack / Guard / Pockets / Craft, targets) — only if
   it beats pressing buttons. Ask the player.
+
+### 0.1.23 — tap foes (player's pick, 2026-12-20)
+- **What:** while the game asks for a foe, one tap on its sprite on the TOP screen = select + OK (asat.js 2c "asat-tap-foes"). Taps on empty space, portraits or in other menus do nothing. Friends are not tappable on top; they are in the bottom screen's list.
+- **How:** the game's `TouchInput` is dead in our WebView (x, y stay 0), so a `pointerdown` listener keeps the tap for the next `Scene_Battle.update`. Hit box = the sprite's world position and size + 12 px; overlapping foes: nearest middle.
+- **Tested by Claude on the Thor** (real taps, in-memory battle with 3 foes, 16:9 mod ON): right, middle and left foe each hit on one tap. Not tested with the mod OFF (4:3).
+- **Removed:** 0.1.22's hit card and victory card, code and all.
+- Test gotcha: troops can open with a scripted talk; clear `$gameTroop._interpreter` and `$gameMessage` first.
 
 ### M3 — Journal (parked until the player decides)
 - Only ever built from what the player did in this save (watched live, never read from the
@@ -361,11 +368,95 @@ Player's first real play session; the player's saves are past the tutorial (5 fi
   before the error shows. A QR-approved login is reused on the retry. Same patch in Omori Dual
   Space 0.5.53.
 
+### Next: ports from Omori Dual Space 0.6.x (player's pick, 2026-12-23)
+Order: 1 → 4 → 2a → 2b → 2c; each step its own deploy + a Verify Queue check. Then the updater (5).
+Not ported: shop mode (no Shop Processing command anywhere in the game's maps, common events or
+troops, checked 2026-12-23), night scene and edge fill (OMORI-only).
+**Backlog (player, 2026-12-23): POCKET tab without shops.** Omori's item grid on the bottom screen
+(ItemsPanel.kt + omorids.inventory()): the game's own item categories (YEP_X_ItemCategories) and
+sort (ALOE_ItemSkillSortPriority), icon grid with counts, tap for name + description, USE ON a
+party member where the game allows it. Only items the party holds. ~1 evening.
+
+**1. Page zoom off — BUILT 0.1.24 (2026-12-23), same as Omori: viewport min/max scale 1, touch-action none, WebView zoom off. Not device-checked yet.** Omori 0.6.52: a pinch / two-finger touch zoomed the page
+~1.15× because the WebView never had zoom off. Ours neither (only `user-scalable=no` in
+index.html). Possible second cause of the "zoomed-in picture" (0.1.14 fixed the PIXI overlay one).
+- GameWebView: `setSupportZoom(false)`, `builtInZoomControls = false`, `displayZoomControls = false`.
+- assets/index.html: viewport `width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1,
+  user-scalable=no`; CSS `touch-action: none` on html/body/canvas.
+- Check: view diary (ViewLog) shows zoom 1.000 after taps; the player tries a pinch (adb can't).
+
+**4. "▼ more" scroll hints — BUILT 0.1.25 (2026-12-23): ScrollHints.kt on the battle list (fades into the window), backlog, PARTY detail and MODS list (black box). Not device-checked yet.** Port Omori's `ScrollHints.kt` (MoreEdges: a tappable faded
+strip at the top/bottom edge that scrolls ~75% of the visible list). Use on every bottom-screen
+list that can overflow: battle skills/items grid, gear options in PARTY, the dialogue backlog,
+the MODS list. Check each on the device with a long list.
+
+**2. TOUCH setting (~2–3 evenings, in three steps).** OPTIONS → Thor → TOUCH OFF / ON, default ON.
+- **2a. Base — BUILT 0.1.26 (2026-12-23).** Cause found: nwcompat's virtual gamepad
+  (vendor/nwcompat/patches/common/gamepad.js) wraps every TouchInput handler in
+  `this._touchInputEnabled && !Draggable.inEditMode`, switch off; same as OMORI. Patch
+  "asat-touch" drives it from OPTIONS → Thor → Touch (OFF / ON, default ON) and adds Omori's
+  rules (no tap-to-walk, no two-finger cancel, quick tap advances text, tap outside = back, tap
+  on another shown panel = A, YEP target windows take no taps). "Shown" also needs alpha > 0, so
+  our hidden battle skill / item lists ignore taps. "asat-touch-menu": MOG_SceneMenu's own icon
+  tapping used the sprites' local x / y, 152 px off with the 16:9 mod; now through
+  worldTransform, and a tap that hits nothing = back.
+  **Tested by Claude on the Thor (16:9 mod ON, save 1 loaded in memory, saves unchanged by
+  checksum):** map tap doesn't walk; a message closes on one tap; pause menu: empty tap = back,
+  Pockets icon opens Pockets; Pockets: tab tap = cursor, again = into the list, item tap = cursor,
+  black side = back step by step to the menu; battle: taps on the hidden skill list do nothing,
+  a foe tap picks once. Not tested: mod OFF, choices, title, save screen, equip, options (2b/2c).
+  Test gotcha: CDP evaluations share one scope, so top-level `const` names clash between calls;
+  wrap test code in an IIFE.
+- **2a (original plan).** First find out why the game's TouchInput stays dead (0.1.23 test: x, y
+  stay 0 after a tap, while our own `pointerdown` listener works). RPG Maker's touch handlers are
+  there; DisableMouse only blocks `mousedown`. Check over CDP whether `touchstart` reaches the
+  page, and `Graphics.isInsideCanvas` with our scale. Then Omori's rules: no tap-to-walk; no
+  two-finger cancel; a quick tap advances text; hidden windows ignore taps (our battle skill and
+  item windows are alpha 0 on top, so taps there must not pick a move); battle targets keep the
+  0.1.23 code (no double pick); a tap outside the active menu = back (not in battle, not on
+  choices).
+- **2b. Title, saves, choices — BUILT 0.1.27 (2026-12-23).** None of the plugins (TitleCommandPosition,
+  MOG_TitleLayers, YEP_SaveCore, MultiLineChoices, HIME_LargeChoices, ALOE_ConditionalChoices) has
+  its own tap code, so 2a's RPG Maker tapping covers title and choices as is. The save list needed
+  a patch ("asat-touch-files", from Omori 0.6.57): a swipe moved the cursor and could even open
+  LOAD / SAVE / DELETE; now a drag scrolls by whole rows and a tap counts only on release without
+  a drag (new file = cursor, same file = OK); beside the list = back.
+  **Tested by Claude on the Thor (16:9 mod ON, saves unchanged by checksum):** title: tap = cursor,
+  again = OK (Continue → load screen), empty tap does nothing (the title has no back); save list:
+  tap = cursor, swipes scroll both ways without picking, tap again = LOAD / SAVE / DELETE row,
+  black side = back to the list, then to the title; a test choice of three (own text, save 1 in
+  memory): map and question taps do nothing, answer tap = cursor, again = answered. Drawn rows
+  line up with the hit boxes. Not tested: mod OFF; the Delete button (left alone on purpose).
+- **2b (original plan).** Title commands (TitleCommandPosition, MOG_TitleLayers,
+  ARP exit): tap = cursor there, tap again = OK. Save / load (YEP_SaveCore): swipe the list, tap
+  a file, tap again = OK. Choices (MultiLineChoices, HIME_LargeChoices, ALOE_ConditionalChoices):
+  check the drawn rows line up with the hit boxes (Omori's file prompt was 28 px off).
+- **2c. Gear, options, Achievements — BUILT 0.1.28, fixed 0.1.29 (2026-12-23).** Pause menu, party
+  picker and Pockets already worked from 2a. New: "asat-touch-options" (Omori 0.6.59 / 0.6.61):
+  a tap in an OPTIONS row's value column sets it (left half = left, right half = right); volume
+  bars take the touched value and follow a drag in 5 % steps; a tap on the name only points.
+  Gear: YEP_EquipCore's "tap the stats panel" check used the panel's own x / y (152 px off with
+  the mod); now through its place on screen. 0.1.28 called isTouchedInsideFrame on the stats
+  panel, a plain Window_Base without it: the first tap there crashed the game (seen by the
+  player on the top screen). 0.1.29 hit-tests through worldTransform instead. Achievements: a
+  second tap on a hidden, locked one shows its name (like X), a third hides it.
+  **Tested by Claude on the Thor (16:9 mod ON):** OPTIONS from the title with the player's real
+  settings, all put back: BGM bar tap 25 % = 25, drag = 85, tap 50 % = 50; Command Remember
+  right = on, left = off; Auto Text right / left; name tap only selects. Achievements: tap =
+  cursor, again = shown, again = hidden (the first tap right after opening the screen was
+  dropped, likely during its fade-in). Gear on 0.1.29 (save 1 in memory, nothing equipped or
+  saved): tap Equip = slots, tap a slot = cursor, again = item list, stats panel tap = back one
+  step (ISAT has one stats page, nothing to flip), black side = back step by step to the map.
+  Save files unchanged by checksum; config.rpgsave re-written when OPTIONS closed, values the same.
+  Not tested: mod OFF; equipping by tap (left alone so nothing changed).
+- Test every step with the 16:9 mod ON and OFF: the mod frames menus at 152,3, so hit boxes must
+  go through the windows' own canvasToLocal, never fixed numbers.
+
 ### Later / nice to have (player, 2026-12-07: written down, not now)
 - ~~**Battery cost of the in-game Steam connection**~~ Measured 2026-12-18: no cost. Title screen, 3 rounds × 60 s each, on vs off alternating: system power on 4621/4744/4737 mW (avg ~4700), off 4773/4771/4699 (avg ~4750); CPU 21–26% both; Wi-Fi packets 393–494 vs 365–504. The difference is inside the noise.
 - **Foe journal tab:** every foe met in this save with its hand-sign weaknesses, to plan
   before a fight. Only foes the save has seen.
-- **Battle extras:** a card when a foe hits a party member; victory text on the 2nd screen.
+- ~~**Battle extras** (hit card, victory card)~~: built 0.1.22, removed 0.1.23 (player, 2026-12-20: not sure they like it).
 - ~~Save transfer with GameNative's install~~: replaced by Steam Cloud saves (0.0.9, below).
 
 ### 0.0.9 — Steam Cloud saves (player's pick, 2026-12-09)

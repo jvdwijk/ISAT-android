@@ -142,7 +142,7 @@ private fun Grid(input: Input, tapRow: (String, Int) -> Unit, modifier: Modifier
     LaunchedEffect(input.kind, input.index) {
         if (input.index >= 0 && input.index < input.rows.size) state.animateScrollToItem(maxOf(0, input.index - input.cols * 2))
     }
-    GameWindow(modifier.fillMaxWidth()) {
+    GameWindow(modifier.fillMaxWidth()) { Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(GridCells.Fixed(input.cols), Modifier.fillMaxSize(), state = state) {
             itemsIndexed(input.rows) { i, r ->
                 // An empty row still takes its cell: the columns must line up with the game's.
@@ -157,7 +157,8 @@ private fun Grid(input: Input, tapRow: (String, Int) -> Unit, modifier: Modifier
                 }
             }
         }
-    }
+        MoreEdges(state, fade = Night)
+    } }
 }
 
 /**
