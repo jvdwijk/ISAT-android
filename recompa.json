@@ -1,0 +1,16 @@
+{
+  "$schema": "https://recompa.app/schema/recompa.json",
+  "format": 1,
+  "kind": "port",
+  "name": "ISAT-android",
+  "game": "In Stars and Time",
+  "original_platform": "pc",
+  "type": "source-port",
+  "upstream": "https://github.com/jvdwijk/ISAT-android",
+  "license": "MIT",
+  "description": "Runs your own copy of In Stars and Time natively on the top screen, with a spoiler-safe companion on the bottom screen: battles by touch, a map with fog of war, party, pocket and the dialogue so far. Copy the game's www folder to Internal storage/InStarsAndTime/www, or let the app copy it out of GameNative (root).",
+  "genres": ["rpg", "adventure"],
+  "dual_screen": true,
+  "asset_pattern": "(?i)^ISAT-android-v.*\\.apk$",
+  "developer": "jvdwijk"
+}

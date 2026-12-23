@@ -32,5 +32,6 @@ fi
 ./gradlew.bat assembleRelease -q
 apk="build/ISAT-android-v$v.apk"
 cp app/build/outputs/apk/release/app-release.apk "$apk"
-gh release create "v$v" "$apk" --repo jvdwijk/ISAT-android --target master --title "v$v" --notes-file "$notes"
+# recompa.json (repo root): the recompa.app catalog reads it from each release.
+gh release create "v$v" "$apk" ../recompa.json --repo jvdwijk/ISAT-android --target master --title "v$v" --notes-file "$notes"
 echo "Released v$v"

@@ -26,3 +26,6 @@ www/
 
 # Release signing (points at the key outside the repo)
 keystore.properties
+
+# Private working notes (test diaries, personal notes); the public overview is docs/ARCHITECTURE.md.
+PLAN.md

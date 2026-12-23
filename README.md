@@ -140,6 +140,8 @@ official releases over it. Uninstall first to switch.
   `Internal storage/InStarsAndTime/save-backups`.
 
 ## How it works
+The full tour for developers is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). In short:
+
 - A Kotlin / Jetpack Compose app. In Stars and Time (RPG Maker MV on NW.js) runs in a WebView
   on the top screen; [nwcompat](https://github.com/fifomori/nwcompat) stands in for NW.js.
 - `App/app/src/main/assets/asat.js` patches the game and sends its state to the app.
