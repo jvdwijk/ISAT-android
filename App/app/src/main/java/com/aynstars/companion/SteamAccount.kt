@@ -142,6 +142,9 @@ object SteamAccount {
     fun signOut() {
         prefs?.edit()?.remove("login")?.remove("onSteam")?.remove("cloudManifest")?.remove("cloudAt")?.apply()
         runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(KEY_ALIAS) }
+        // The account's achievement list and unlock times go too, so nothing of the account stays
+        // behind (port of Omori Dual Space 0.6.64). Achievements then shows nwcompat's offline list.
+        filesDir?.let { runCatching { java.io.File(it, "steam_achievements.json").delete() } }
         _state.value = State(cloudOn = _state.value.cloudOn, playingOn = _state.value.playingOn)
     }
 

@@ -5,6 +5,10 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
 
 ## Unreleased
 
+## [0.1.35] - 2026-12-23
+
+- **Steam sign-out**: SIGN OUT now also deletes the saved achievement list of that account, so
+  nothing of it stays on the device. Achievements then shows the offline list until you sign in again.
 - **App icon**: a gold star inside a time-loop arrow on navy, instead of the plain Android
   icon. It also works with Android's themed (single-color) icons.
 
