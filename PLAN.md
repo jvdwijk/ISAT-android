@@ -481,8 +481,9 @@ Dual Space's Updater.kt.
 - **Test without a release (debug builds):** `am start -n com.aynstars.companion/.MainActivity
   --es fakeUpdate 9.9.9` shows the button (its UPDATE fails on purpose).
 - **Status:** 0.1.31 installed with the new key (apksigner checked). Not yet seen on screen
-  (OMORI was open). No GitHub release yet: the first one is the player's
-  call; until then the launcher shows no update line.
+  (OMORI was open). **Releases:** v0.1.31 (first, 2026-12-23, github.com/jvdwijk/ISAT-android/
+  releases/tag/v0.1.31, ISAT-android-v0.1.31.apk 38 MB, signer F3:54:…:5D:86 checked). The Thor
+  already runs 0.1.31, so the update line first shows with the next release.
 
 ### Later / nice to have (player, 2026-12-07: written down, not now)
 - ~~**Battery cost of the in-game Steam connection**~~ Measured 2026-12-18: no cost. Title screen, 3 rounds × 60 s each, on vs off alternating: system power on 4621/4744/4737 mW (avg ~4700), off 4773/4771/4699 (avg ~4750); CPU 21–26% both; Wi-Fi packets 393–494 vs 365–504. The difference is inside the noise.
