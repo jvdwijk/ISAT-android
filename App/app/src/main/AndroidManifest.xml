@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Rumble on the Thor's motor (asat.js 3f). -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- In-app updater (Updater.kt): hands a downloaded GitHub release to Android's installer;
+         the player still confirms Android's own dialog. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- The player's own game folder lives in shared storage. -->
     <uses-permission
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"

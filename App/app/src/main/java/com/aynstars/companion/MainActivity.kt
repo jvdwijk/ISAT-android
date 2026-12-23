@@ -43,8 +43,21 @@ class MainActivity : ComponentActivity() {
     private var bottom: LauncherPresentation? = null
     private var leaving = false
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == Updater.ACTION_STATUS) Updater.onStatus(this, intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The installer's answer while its own dialog was on top: a fresh copy of this activity
+        // got it. Pass it on and close, so the launcher underneath (same Updater.state) shows it.
+        if (intent.action == Updater.ACTION_STATUS) {
+            Updater.onStatus(this, intent)
+            finish()
+            return
+        }
+        if (BuildConfig.DEBUG) intent.getStringExtra("fakeUpdate")?.let { Updater.fake(it) }
         // Opened from the launcher while the game is suspended: straight back into it.
         if (GameActivity.resumable) {
             launchGame()

@@ -23,3 +23,6 @@ node_modules/
 
 # Game files never go in the repo (copied from the device at runtime)
 www/
+
+# Release signing (points at the key outside the repo)
+keystore.properties

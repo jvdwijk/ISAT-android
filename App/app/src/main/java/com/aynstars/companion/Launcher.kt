@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlinx.coroutines.Dispatchers
@@ -132,7 +133,49 @@ private fun Title(small: Boolean = false) {
     Spacer(Modifier.height(if (small) 6.dp else 12.dp))
     Text("IN STARS AND TIME", fontSize = if (small) 22.sp else 30.sp, letterSpacing = 6.sp)
     Spacer(Modifier.height(6.dp))
+    VersionLine()
+}
+
+/**
+ * The version under the title, which is also the update notice (Updater.kt, as in Omori Dual
+ * Space): "on two screens · v0.1.30" while up to date or offline; when GitHub has a newer
+ * release an "UPDATE TO V…" button under it (d-pad up from PLAY reaches it; PLAY keeps the
+ * focus), then the download's progress or what went wrong in the same spot.
+ */
+@Composable
+private fun VersionLine() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val st by Updater.state.collectAsState()
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { Updater.check() }
+    }
+    val go: (Updater.Release) -> Unit = { r -> scope.launch { Updater.update(context, r) } }
+    fun mb(r: Updater.Release) = ((r.size + 500_000) / 1_000_000).let { if (it > 0) " · $it MB" else "" }
+    val note: @Composable (String, Color) -> Unit = { t, c ->
+        Spacer(Modifier.height(6.dp))
+        Text(t, fontSize = 13.sp, color = c, textAlign = TextAlign.Center)
+    }
+    val button: @Composable (String, Updater.Release) -> Unit = { t, r ->
+        Spacer(Modifier.height(8.dp))
+        IsatButton(t, onClick = { go(r) })
+    }
     Text("on two screens · v${BuildConfig.VERSION_NAME}", fontSize = 14.sp, color = Dim)
+    when (val s = st) {
+        is Updater.State.Available -> button("UPDATE TO V${s.release.version}${mb(s.release)} ›", s.release)
+        is Updater.State.Downloading -> note("Downloading v${s.release.version}… ${s.percent}%${mb(s.release)}", Dim)
+        Updater.State.Installing -> note("Installing the update…", Dim)
+        is Updater.State.NeedsPermission -> {
+            button("UPDATE TO V${s.release.version} ›", s.release)
+            note("Allow \"Install unknown apps\" for ISAT-android first, then press UPDATE again.", Ink)
+        }
+        is Updater.State.Failed -> {
+            s.release?.let { button("TRY AGAIN ›", it) }
+            note(s.message, Bad)
+        }
+        else -> {}
+    }
 }
 
 /** Setup is done: the title, PLAY (focused, A starts it), the save line, the two settings buttons. */
