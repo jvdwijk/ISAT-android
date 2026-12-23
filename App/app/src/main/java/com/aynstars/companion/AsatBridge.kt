@@ -85,6 +85,22 @@ data class Slot(val slot: Int, val label: String, val item: Gear?, val options: 
 data class Gear(val kind: String, val id: Int, val name: String, val icon: Int, val text: String)
 data class Preview(val actorId: Int, val slot: Int, val kind: String, val id: Int, val params: List<Int>)
 
+/** POCKET tab (asat.js 3b2): one of the game's Pockets categories, with its label and order. */
+data class PocketCat(val label: String, val items: List<PocketItem>)
+
+/**
+ * [kind] i / w / a. [use]: "use" (from POCKET), "menu" (only from the game's own Pockets: it
+ * starts a game event), "battle" (battle only), "" (not used). [all] = works on the whole party.
+ * [worn] = who wears it (gear the game's Pockets lists too), else "".
+ */
+data class PocketItem(
+    val kind: String, val id: Int, val name: String, val count: Int, val icon: Int, val text: String,
+    val use: String, val all: Boolean, val worn: String = "",
+)
+
+/** What an item used from POCKET did: [results] = member name to HP gained. [seq] counts uses. */
+data class PocketUse(val seq: Int, val ok: Boolean, val item: String, val results: List<Pair<String, Int>>)
+
 /** Seen part of the current map: rows of ' ' unseen, '.' floor, '#' wall. */
 data class MapLayout(val id: Int, val w: Int, val h: Int, val rows: List<String>)
 
@@ -123,6 +139,31 @@ class AsatBridge(
     fun pushBacklog(json: String) {
         val a = try { JSONArray(json) } catch (e: Exception) { return }
         _backlog.value = a.objects().map { Line(it.optInt("id"), it.optString("conv"), it.optString("speaker"), it.optString("face"), it.optString("text"), it.optBoolean("choice"), it.optInt("icon"), it.optBoolean("self")) }
+    }
+
+    private val _pockets = MutableStateFlow<List<PocketCat>>(emptyList())
+    val pockets: StateFlow<List<PocketCat>> = _pockets
+    private val _used = MutableStateFlow<PocketUse?>(null)
+    val used: StateFlow<PocketUse?> = _used
+
+    /** The bag changed (asat.js 3b2): the game's Pockets categories with what's in them. */
+    @JavascriptInterface
+    fun pushPockets(json: String) {
+        val a = try { JSONArray(json) } catch (e: Exception) { return }
+        _pockets.value = a.objects().map { c ->
+            PocketCat(c.optString("label"), c.optJSONArray("items").objects().map {
+                PocketItem(it.optString("kind"), it.optInt("id"), it.optString("name"), it.optInt("count"),
+                    it.optInt("icon"), it.optString("text"), it.optString("use"), it.optBoolean("all"), it.optString("worn"))
+            })
+        }
+    }
+
+    /** An item used from POCKET (asat.useItem), or refused (ok = false, the game buzzed). */
+    @JavascriptInterface
+    fun pocketUsed(json: String) {
+        val o = try { JSONObject(json) } catch (e: Exception) { return }
+        _used.value = PocketUse((_used.value?.seq ?: 0) + 1, o.optBoolean("ok"), o.optString("item"),
+            o.optJSONArray("results").objects().map { it.optString("name") to it.optInt("hp") })
     }
 
     @JavascriptInterface

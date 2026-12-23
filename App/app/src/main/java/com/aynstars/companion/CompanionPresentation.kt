@@ -63,6 +63,8 @@ class CompanionPresentation(
     private val state: StateFlow<GameState>,
     private val map: StateFlow<MapLayout?>,
     private val backlog: StateFlow<List<Line>>,
+    private val pockets: StateFlow<List<PocketCat>>,
+    private val used: StateFlow<PocketUse?>,
     private val backlogOpen: MutableStateFlow<Boolean>,
     private val run: (String) -> Unit,
 ) : Presentation(activity, display) {
@@ -74,7 +76,7 @@ class CompanionPresentation(
             setViewTreeSavedStateRegistryOwner(activity)
             setContent {
                 ProvideTextStyle(LocalTextStyle.current.copy(color = Ink, fontFamily = GameAssets.font ?: FontFamily.Monospace)) {
-                    CompanionScreen(state, map, backlog, backlogOpen, run)
+                    CompanionScreen(state, map, backlog, pockets, used, backlogOpen, run)
                 }
             }
         }
@@ -94,17 +96,21 @@ class CompanionPresentation(
 }
 
 private enum class Context { BACKLOG, QUIET, SCENE_DIALOGUE, BATTLE, EXPLORE }
-private enum class Tab(val label: String) { MAP("MAP"), PARTY("PARTY") }
+private enum class Tab(val label: String) { MAP("MAP"), PARTY("PARTY"), POCKET("POCKET") }
 
 @Composable
 private fun CompanionScreen(
     stateFlow: StateFlow<GameState>,
     mapFlow: StateFlow<MapLayout?>,
     backlogFlow: StateFlow<List<Line>>,
+    pocketsFlow: StateFlow<List<PocketCat>>,
+    usedFlow: StateFlow<PocketUse?>,
     backlogOpen: MutableStateFlow<Boolean>,
     run: (String) -> Unit,
 ) {
     val s by stateFlow.collectAsState()
+    val pockets by pocketsFlow.collectAsState()
+    val used by usedFlow.collectAsState()
     val map by mapFlow.collectAsState()
     val lines by backlogFlow.collectAsState()
     val showBacklog by backlogOpen.collectAsState()
@@ -193,6 +199,7 @@ private fun CompanionScreen(
                                 preview = { a, slot, k, id -> run("asat.previewEquip($a, $slot, ${JSONObject.quote(k)}, $id)") },
                                 equip = { a, slot, k, id -> run("asat.equip($a, $slot, ${JSONObject.quote(k)}, $id)") },
                             )
+                            Tab.POCKET -> PocketPanel(pockets, s.party, s.canGear, used) { id, actor -> run("asat.useItem($id, $actor)") }
                         }
                     }
                 }

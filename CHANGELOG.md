@@ -3,6 +3,13 @@
 Each release on GitHub uses its section here as its notes (`tools/release.sh`). Write new
 changes under `## Unreleased`; rename it to `## [<version>] - <date>` when releasing.
 
+## [0.1.34] - 2026-12-23
+
+- **POCKET tab** on the bottom screen, next to MAP and PARTY: everything in your Pockets with
+  the game's own categories and order, worn gear included. Tap an item for its description.
+  Items the menu can use get a button per party member; items that start something in the
+  game are used from the game's own Pockets.
+
 ## [0.1.31] - 2026-12-23
 
 First release with the in-app updater: from now on the launcher shows "UPDATE TO V…" under

@@ -82,7 +82,7 @@ fun BattleScreen(b: Battle, tapRow: (String, Int) -> Unit, back: () -> Unit) {
  * a thin line with a small ✦ on each corner, black inside.
  */
 @Composable
-private fun GameWindow(modifier: Modifier = Modifier, alpha: Float = 1f, content: @Composable () -> Unit) {
+internal fun GameWindow(modifier: Modifier = Modifier, alpha: Float = 1f, content: @Composable () -> Unit) {
     val line = Ink.copy(alpha = alpha)
     Box(modifier) {
         Box(
@@ -104,7 +104,7 @@ private fun androidx.compose.foundation.layout.BoxScope.Corners(color: androidx.
 
 /** The game's cursor: a white outline with a ✦ on each corner, around the highlighted entry. */
 @Composable
-private fun Cursor(on: Boolean, modifier: Modifier, onClick: (() -> Unit)?, pad: androidx.compose.ui.unit.Dp = 16.dp, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+internal fun Cursor(on: Boolean, modifier: Modifier, onClick: (() -> Unit)?, pad: androidx.compose.ui.unit.Dp = 16.dp, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
     Box(modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)) {
         if (on) {
             Box(Modifier.matchParentSize().padding(5.dp).border(2.dp, Ink))

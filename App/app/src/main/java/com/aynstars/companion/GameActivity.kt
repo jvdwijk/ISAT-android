@@ -201,7 +201,7 @@ class GameActivity : ComponentActivity() {
             .firstOrNull { it.displayId != myDisplay } ?: return
         // Taps on the 2nd screen call into asat.js on the game page (main thread, like the game).
         val run: (String) -> Unit = { js -> webView?.evaluateJavascript("window.asat && $js", null) }
-        companion = CompanionPresentation(this, target, asat.state, asat.map, asat.backlog, backlogOpen, run).also { it.show() }
+        companion = CompanionPresentation(this, target, asat.state, asat.map, asat.backlog, asat.pockets, asat.used, backlogOpen, run).also { it.show() }
     }
 
     // ── Side bar clock (comfort item) ─────────────────────────────────────
