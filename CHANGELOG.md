@@ -3,6 +3,11 @@
 Each release on GitHub uses its section here as its notes (`tools/release.sh`). Write new
 changes under `## Unreleased`; rename it to `## [<version>] - <date>` when releasing.
 
+## Unreleased
+
+- **App icon**: a gold star inside a time-loop arrow on navy, instead of the plain Android
+  icon. It also works with Android's themed (single-color) icons.
+
 ## [0.1.34] - 2026-12-23
 
 - **POCKET tab** on the bottom screen, next to MAP and PARTY: everything in your Pockets with
