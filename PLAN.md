@@ -519,7 +519,8 @@ Dual Space's Updater.kt.
   --es fakeUpdate 9.9.9` shows the button (its UPDATE fails on purpose).
 - **Status:** 0.1.31 installed with the new key (apksigner checked). Not yet seen on screen
   (OMORI was open). **Releases:** v0.1.31 (first, 2026-12-23, github.com/jvdwijk/ISAT-android/
-  releases/tag/v0.1.31, ISAT-android-v0.1.31.apk 38 MB, signer F3:54:…:5D:86 checked). The Thor
+  releases/tag/v0.1.31, ISAT-android-v0.1.31.apk 38 MB, signer F3:54:…:5D:86 checked); v0.1.34 (POCKET tab,
+  2026-12-23, releases/tag/v0.1.34, ISAT-android-v0.1.34.apk 38 MB, signer F3:54:…:5D:86 checked). The Thor
   already runs 0.1.31, so the update line first shows with the next release.
 
 ### Later / nice to have (player, 2026-12-07: written down, not now)
