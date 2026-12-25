@@ -5,29 +5,42 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
 
 ## Unreleased
 
+## [0.2.0] - 2026-12-25
+
+**Swipes**
+- **Bottom screen**: swipe left / right to switch between MAP, PARTY and POCKET. The page
+  follows your finger a little, the next tab slides in, and the ✦ glides to its name.
+- **PARTY**: on someone's page, swipe left / right for the next / previous member, like ◂ ▸.
+- **Profile**: a sideways swipe on the top screen works like L / R (left = next member).
+- **Screen edges**: a swipe that starts at the far left or right edge of the bottom screen is
+  a swipe, not Android's back gesture. Android allows this for the lower part of each edge;
+  for the whole edge, run once over adb:
+  `adb shell device_config put android system_gesture_exclusion_limit_dp 2000`
+
+**Touch**
+- A two-finger tap does nothing (it went back). A tap beside a menu goes back when you lift
+  your finger, and a swipe never does.
+- The **L / R badges** in menus like Profile can be tapped. The Achievements screen no longer
+  shows them; a tap on its info box shows or hides a hidden achievement.
+- **Battle**: tap a party portrait on the top screen to pick that ally (heals and the like).
+- Touch is always on; its OPTIONS entry is gone, and so is the game's Fullscreen switch (the
+  picture is always full screen).
+
+**Controls**
 - **Fast forward**: at x3 / x4 a press no longer counts twice (Start opened and closed the
   menu; A on a save also answered the overwrite question; a move also picked the first foe).
   Holding a button repeats after the same real time as at x1.
-- **Touch**: a two-finger tap does nothing (it went back). Touch is always on; its OPTIONS
-  entry is gone, and so is the game's Fullscreen switch (the picture is always full screen).
-- **L / R badges** in menus like Profile can be tapped. The Achievements screen no longer
-  shows them; a tap on its info box shows or hides a hidden achievement.
-- **POCKET**: easier-to-read descriptions; items are used through a card per fighting member
-  with an HP bar; gear is listed by who wears it, then the spare gear.
-- **Bottom screen**: swipe left / right to switch between MAP, PARTY and POCKET. The page
-  follows your finger a little, the next tab slides in, and the ✦ glides to its name.
-- **Battle**: tap a party portrait on the top screen to pick that ally (heals and the like).
 - **Profile**: L / R wrap around (L on the first member goes to the last, and back).
-- **POCKET**: what an item did shows inside the member's card, so nothing moves.
-- **OPTIONS**: our category is now called "Companion".
-- **Touch**: a tap beside a menu goes back when you lift your finger, so a two-finger tap never does.
-- **Bottom screen**: a swipe that starts at the far left or right edge is a tab swipe, not
-  Android's back gesture.
-- **Profile**: a sideways swipe on the top screen works like L / R (left = next member, right =
-  previous). A swipe never counts as "tap beside the menu = back".
-- **PARTY**: on a member's page, swipe left / right for the next / previous member, like ◂ ▸.
-- **Menus**: pressing down in a list with columns goes to the last item when nothing sits
-  directly below it (skills, items).
+- **Lists with columns**: down goes to the last item when nothing sits directly below it
+  (skills, items).
+
+**POCKET**
+- Easier-to-read descriptions.
+- Items are used through a card per fighting member with an HP bar; what an item did shows
+  inside that card, so nothing moves.
+- Gear is listed by who wears it, then the spare gear.
+
+**OPTIONS**: our category is now called "Companion".
 
 ## [0.1.35] - 2026-12-23
 
