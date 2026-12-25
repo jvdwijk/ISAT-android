@@ -1,6 +1,7 @@
 package com.aynstars.companion
 
 import android.app.Presentation
+import android.graphics.Rect
 import android.os.Bundle
 import android.view.Display
 import android.view.KeyCharacterMap
@@ -17,6 +18,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,6 +89,16 @@ class CompanionPresentation(
             }
         }
         setContentView(view)
+        // Edge swipes on this screen are tab swipes, not system Back: ask Android to leave both
+        // side edges to the app. Android honours at most 200 dp per edge by default (the
+        // bottom-most part of the rect); raising window_manager/system_gesture_exclusion_limit_dp
+        // on the device lets it cover the whole height.
+        view.addOnLayoutChangeListener { v, l, t, r, b, _, _, _, _ ->
+            val edge = (48 * v.resources.displayMetrics.density).toInt()
+            val w = r - l
+            val h = b - t
+            v.systemGestureExclusionRects = listOf(Rect(0, 0, edge, h), Rect(w - edge, 0, w, h))
+        }
     }
 
     // Touching the bottom screen moves Android's input focus to this display. Hand the
@@ -185,7 +197,7 @@ private fun CompanionScreen(
                     tapRow = { kind, i -> run("asat.tapRow(${JSONObject.quote(kind)}, $i)") },
                     back = { run("asat.tapBack()") },
                 ) else QuietScreen()
-                Context.EXPLORE -> ExploreTabs(tab, { tab = it }) { t ->
+                Context.EXPLORE -> ExploreTabs(tab, { tab = it }, s.pager, { run(if (it > 0) "asat.pagePress(\"pagedown\")" else "asat.pagePress(\"pageup\")") }) { t ->
                     when (t) {
                         Tab.MAP -> Panel(Modifier.fillMaxSize(), padding = 4.dp) { MapPanel(map?.takeIf { it.id == s.mapId }, s.player, if (s.opts.markers) s.marks else emptyList()) }
                         Tab.PARTY -> PartyPanel(
@@ -212,32 +224,63 @@ private fun CompanionScreen(
  * 120 px and the next tab slides in from that side with a fade (Omori's launcher style); else
  * the page springs back. The ✦ glides to the new tab name. The map's own drag consumes its
  * moves first, so on MAP a drag still moves the map; a swipe on the tab row switches there.
+ * While a one-member-per-page menu is open in the game (Profile), a swipe is L / R instead
+ * (player, 0.1.39): left = R (next member), right = L.
  */
 @Composable
-private fun ExploreTabs(tab: Tab, onTab: (Tab) -> Unit, page: @Composable (Tab) -> Unit) {
+private fun ExploreTabs(tab: Tab, onTab: (Tab) -> Unit, pager: Boolean, onPage: (Int) -> Unit, page: @Composable (Tab) -> Unit) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val density = androidx.compose.ui.platform.LocalDensity.current
     val maxShift = with(density) { 48.dp.toPx() }
     val shift = remember { androidx.compose.animation.core.Animatable(0f) }
     val current by androidx.compose.runtime.rememberUpdatedState(tab)
     val switchTo by androidx.compose.runtime.rememberUpdatedState(onTab)
+    val paging by androidx.compose.runtime.rememberUpdatedState(pager)
+    val turnPage by androidx.compose.runtime.rememberUpdatedState(onPage)
     val springBack = { scope.launch { shift.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 500f)) } }
     Column(
         Modifier.fillMaxSize().pointerInput(Unit) {
+            // Profile open: a sideways swipe anywhere is L / R, even on the map (its own drag
+            // would take it first). Read before the children see it (Initial pass).
+            awaitPointerEventScope { while (true) {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                if (!paging) continue
+                var dx = 0f
+                var dy = 0f
+                var swiping = false
+                while (true) {
+                    val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                    if (!c.pressed) break
+                    val d = c.position - c.previousPosition
+                    dx += d.x
+                    dy += d.y
+                    if (!swiping && kotlin.math.abs(dx) > viewConfiguration.touchSlop && kotlin.math.abs(dx) > kotlin.math.abs(dy)) swiping = true
+                    if (swiping) {
+                        c.consume()
+                        val v = (dx * 0.33f).coerceIn(-maxShift, maxShift)
+                        scope.launch { shift.snapTo(v) }
+                    }
+                }
+                if (swiping) {
+                    if (dx < -120f) turnPage(1) else if (dx > 120f) turnPage(-1)
+                    springBack()
+                }
+            } }
+        }.pointerInput(Unit) {
             var drag = 0f
             detectHorizontalDragGestures(
                 onDragStart = { drag = 0f },
                 onDragEnd = {
                     val step = when { drag < -120f -> 1; drag > 120f -> -1; else -> 0 }
                     val next = (current.ordinal + step).coerceIn(0, Tab.entries.lastIndex)
-                    if (next != current.ordinal) switchTo(Tab.entries[next])
+                    if (!paging && next != current.ordinal) switchTo(Tab.entries[next])
                     springBack()
                 },
                 onDragCancel = { springBack() },
                 onHorizontalDrag = { change, d ->
                     change.consume()
                     drag += d
-                    val edge = (drag > 0 && current.ordinal == 0) || (drag < 0 && current.ordinal == Tab.entries.lastIndex)
+                    val edge = !paging && (drag > 0 && current.ordinal == 0) || (drag < 0 && current.ordinal == Tab.entries.lastIndex)
                     val v = (drag * if (edge) 0.1f else 0.33f).coerceIn(-maxShift, maxShift)
                     scope.launch { shift.snapTo(v) }
                 },

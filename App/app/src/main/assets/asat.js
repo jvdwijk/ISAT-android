@@ -941,8 +941,20 @@ nwcompat.patches.push({
             }
             return r;
         };
+        // A swipe on the companion screen while Profile is open (asat.pager): one L / R press,
+        // given to the game in its next frame (Input.update clears _latestButton otherwise).
+        let pendingPage = null;
+        asat.pagePress = (key) => { pendingPage = key; };
+        asat.pager = () => {
+            const w = SceneManager._scene && SceneManager._scene._commonEventMenuWindow;
+            return !!(w && w.active && w.isOpen() && w.maxPageRows() === 1 && w.maxRows() > 1);
+        };
         const sceneUpdate = Scene_Base.prototype.update;
         Scene_Base.prototype.update = function () {
+            if (pendingPage) {
+                if (asat.pager()) { Input._latestButton = pendingPage; Input._pressedTime = 0; }
+                pendingPage = null;
+            }
             if (on() && TouchInput.isTriggered()) {
                 for (const [s, key] of [[this._lrSpriteLeft, "pageup"], [this._lrSpriteRight, "pagedown"]]) {
                     if (!s || !s.worldVisible || !s.bitmap || !s.bitmap.isReady()) continue;
@@ -1887,6 +1899,7 @@ nwcompat.patches.push({
                     state.battle = part("battle", () => asat.battleState(), null);
                     if (!inBattle) {
                         state.story = part("story", () => asat.storyScene() || asat.longTalk(), false);
+                        state.pager = part("pager", () => !!(asat.pager && asat.pager()), false);
                         part("map", () => asat.pushMapIfChanged());
                         state.player = [$gamePlayer.x, $gamePlayer.y, $gamePlayer.direction()];
                         state.mapId = $gameMap.mapId();

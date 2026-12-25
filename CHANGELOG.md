@@ -21,6 +21,10 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
 - **POCKET**: what an item did shows inside the member's card, so nothing moves.
 - **OPTIONS**: our category is now called "Companion".
 - **Touch**: a tap beside a menu goes back when you lift your finger, so a two-finger tap never does.
+- **Bottom screen**: a swipe that starts at the far left or right edge is a tab swipe, not
+  Android's back gesture.
+- **Profile**: while it is open, a swipe on the bottom screen works like L / R (left = next
+  member, right = previous).
 
 ## [0.1.35] - 2026-12-23
 
