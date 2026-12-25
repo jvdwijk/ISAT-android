@@ -926,11 +926,26 @@ nwcompat.patches.push({
         // second arrived. A second finger before the lift cancels it.
         // Checked in TouchInput.update (every frame, every scene): MOG's pause menu never runs
         // Scene_Base.update (0.1.37 test).
+        // A sideways swipe on the top screen (player, 0.2.0): never "beside the menu = back"; in
+        // Profile (asat.pager) it is L / R on release: left = R (next member), right = L.
         let pendingBack = null;
+        let swipe = null;
         asat.backOnRelease = (w) => { pendingBack = w; };
         const touchUpdate = TouchInput.update;
         TouchInput.update = function () {
             const r = touchUpdate.apply(this, arguments);
+            if (this.isTriggered()) swipe = { x: this.x, y: this.y, moved: false };
+            if (swipe) {
+                const dx = this.x - swipe.x, dy = this.y - swipe.y;
+                if (Math.abs(dx) > 30 && Math.abs(dx) > Math.abs(dy)) swipe.moved = true;
+                if (swipe.moved) pendingBack = null;
+                if (!this.isPressed()) {
+                    if (swipe.moved && on() && !this._asatMulti && Math.abs(dx) > 80 && asat.pager()) {
+                        asat.pagePress(dx < 0 ? "pagedown" : "pageup");
+                    }
+                    swipe = null;
+                }
+            }
             if (pendingBack) {
                 if (this._asatMulti || !on()) pendingBack = null;
                 else if (!this.isPressed()) {
@@ -941,8 +956,8 @@ nwcompat.patches.push({
             }
             return r;
         };
-        // A swipe on the companion screen while Profile is open (asat.pager): one L / R press,
-        // given to the game in its next frame (Input.update clears _latestButton otherwise).
+        // A swipe on the top screen while Profile is open (asat.pager): one L / R press, given
+        // to the game in its next frame (Input.update clears _latestButton otherwise).
         let pendingPage = null;
         asat.pagePress = (key) => { pendingPage = key; };
         asat.pager = () => {
@@ -970,6 +985,15 @@ nwcompat.patches.push({
                 }
             }
             return sceneUpdate.apply(this, arguments);
+        };
+
+        // Down in a list of columns whose last row is short (player, 0.2.0: skills, 7 in 2
+        // columns, down on the 6th did nothing): go to the last item instead of staying.
+        const cursorDown = Window_Selectable.prototype.cursorDown;
+        Window_Selectable.prototype.cursorDown = function (wrap) {
+            const i = this.index(), n = this.maxItems(), c = this.maxCols();
+            if (c > 1 && i >= 0 && i >= n - c && Math.floor(i / c) < Math.floor((n - 1) / c)) return this.select(n - 1);
+            return cursorDown.apply(this, arguments);
         };
 
         // Profile (YEP_CommonEventMenu, one member per row, one row shown): L / R are page up /
@@ -1899,7 +1923,6 @@ nwcompat.patches.push({
                     state.battle = part("battle", () => asat.battleState(), null);
                     if (!inBattle) {
                         state.story = part("story", () => asat.storyScene() || asat.longTalk(), false);
-                        state.pager = part("pager", () => !!(asat.pager && asat.pager()), false);
                         part("map", () => asat.pushMapIfChanged());
                         state.player = [$gamePlayer.x, $gamePlayer.y, $gamePlayer.direction()];
                         state.mapId = $gameMap.mapId();

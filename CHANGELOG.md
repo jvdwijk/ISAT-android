@@ -23,8 +23,11 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
 - **Touch**: a tap beside a menu goes back when you lift your finger, so a two-finger tap never does.
 - **Bottom screen**: a swipe that starts at the far left or right edge is a tab swipe, not
   Android's back gesture.
-- **Profile**: while it is open, a swipe on the bottom screen works like L / R (left = next
-  member, right = previous).
+- **Profile**: a sideways swipe on the top screen works like L / R (left = next member, right =
+  previous). A swipe never counts as "tap beside the menu = back".
+- **PARTY**: on a member's page, swipe left / right for the next / previous member, like ◂ ▸.
+- **Menus**: pressing down in a list with columns goes to the last item when nothing sits
+  directly below it (skills, items).
 
 ## [0.1.35] - 2026-12-23
 

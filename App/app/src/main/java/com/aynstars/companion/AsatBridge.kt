@@ -24,8 +24,6 @@ data class GameState(
     val preview: Preview? = null,
     /** A scene the game plays by itself (asat.js 3c): the companion goes quiet. */
     val story: Boolean = false,
-    /** A menu showing one party member per page is open (Profile): swipes are L / R. */
-    val pager: Boolean = false,
     /** Our options from the game's OPTIONS menu (asat.js 1e). */
     val opts: Opts = Opts(),
     /** Map markers on seen tiles: x, y, kind (save | talk). */
@@ -207,7 +205,6 @@ class AsatBridge(
                 Preview(p.optInt("actorId"), p.optInt("slot"), p.optString("kind"), p.optInt("id"), p.optJSONArray("params").ints())
             },
             story = o.optBoolean("story"),
-            pager = o.optBoolean("pager"),
             opts = o.optJSONObject("opts")?.let {
                 Opts(it.optInt("scenes", 2), it.optInt("markers", 1) != 0, it.optInt("clock", 1) != 0)
             } ?: Opts(),

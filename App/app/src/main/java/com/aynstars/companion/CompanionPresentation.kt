@@ -155,6 +155,10 @@ private fun CompanionScreen(
         else -> Context.EXPLORE
     }
     var tab by rememberSaveable { mutableStateOf(Tab.MAP) }
+    // PARTY: the member whose page is open (actorId, 0 = the cards). Back to the cards when
+    // another tab is picked.
+    var partyOpen by rememberSaveable { mutableStateOf(0) }
+    LaunchedEffect(tab) { if (tab != Tab.PARTY) partyOpen = 0 }
 
     // Dim When Idle (OPTIONS → Thor): no activity for that many minutes → this screen goes dark
     // (Omori Dual Space's). Activity = a touch here or any button in the game (s.activeAt). Not in
@@ -197,11 +201,14 @@ private fun CompanionScreen(
                     tapRow = { kind, i -> run("asat.tapRow(${JSONObject.quote(kind)}, $i)") },
                     back = { run("asat.tapBack()") },
                 ) else QuietScreen()
-                Context.EXPLORE -> ExploreTabs(tab, { tab = it }, s.pager, { run(if (it > 0) "asat.pagePress(\"pagedown\")" else "asat.pagePress(\"pageup\")") }) { t ->
+                Context.EXPLORE -> ExploreTabs(tab, { tab = it }, tab == Tab.PARTY && s.party.any { it.actorId == partyOpen }, { step ->
+                    val i = s.party.indexOfFirst { it.actorId == partyOpen }
+                    if (i >= 0) partyOpen = s.party[(i + step + s.party.size) % s.party.size].actorId
+                }) { t ->
                     when (t) {
                         Tab.MAP -> Panel(Modifier.fillMaxSize(), padding = 4.dp) { MapPanel(map?.takeIf { it.id == s.mapId }, s.player, if (s.opts.markers) s.marks else emptyList()) }
                         Tab.PARTY -> PartyPanel(
-                            s,
+                            s, partyOpen, { partyOpen = it },
                             preview = { a, slot, k, id -> run("asat.previewEquip($a, $slot, ${JSONObject.quote(k)}, $id)") },
                             equip = { a, slot, k, id -> run("asat.equip($a, $slot, ${JSONObject.quote(k)}, $id)") },
                         )
@@ -224,8 +231,9 @@ private fun CompanionScreen(
  * 120 px and the next tab slides in from that side with a fade (Omori's launcher style); else
  * the page springs back. The ✦ glides to the new tab name. The map's own drag consumes its
  * moves first, so on MAP a drag still moves the map; a swipe on the tab row switches there.
- * While a one-member-per-page menu is open in the game (Profile), a swipe is L / R instead
- * (player, 0.1.39): left = R (next member), right = L.
+ * While a member's page is open on PARTY ([pager]), a swipe flips members like ◂ ▸ instead
+ * (player, 0.2.0): left = next member, right = previous. (0.1.39 did this for the game's
+ * Profile; the player meant this page. Profile now takes swipes on the top screen, asat.js.)
  */
 @Composable
 private fun ExploreTabs(tab: Tab, onTab: (Tab) -> Unit, pager: Boolean, onPage: (Int) -> Unit, page: @Composable (Tab) -> Unit) {
@@ -240,8 +248,8 @@ private fun ExploreTabs(tab: Tab, onTab: (Tab) -> Unit, pager: Boolean, onPage: 
     val springBack = { scope.launch { shift.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 500f)) } }
     Column(
         Modifier.fillMaxSize().pointerInput(Unit) {
-            // Profile open: a sideways swipe anywhere is L / R, even on the map (its own drag
-            // would take it first). Read before the children see it (Initial pass).
+            // A member's page open: a sideways swipe anywhere flips members. Read before the
+            // children see it (Initial pass), so a scrolling list or button doesn't take it.
             awaitPointerEventScope { while (true) {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 if (!paging) continue
@@ -280,7 +288,7 @@ private fun ExploreTabs(tab: Tab, onTab: (Tab) -> Unit, pager: Boolean, onPage: 
                 onHorizontalDrag = { change, d ->
                     change.consume()
                     drag += d
-                    val edge = !paging && (drag > 0 && current.ordinal == 0) || (drag < 0 && current.ordinal == Tab.entries.lastIndex)
+                    val edge = !paging && ((drag > 0 && current.ordinal == 0) || (drag < 0 && current.ordinal == Tab.entries.lastIndex))
                     val v = (drag * if (edge) 0.1f else 0.33f).coerceIn(-maxShift, maxShift)
                     scope.launch { shift.snapTo(v) }
                 },

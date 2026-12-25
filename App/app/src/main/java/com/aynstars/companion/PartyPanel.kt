@@ -45,11 +45,11 @@ private data class Choice(val actorId: Int, val slot: Int, val kind: String, val
  * what fits, tap an item for the game's stat preview, EQUIP to put it on).
  */
 @Composable
-fun PartyPanel(s: GameState, preview: (Int, Int, String, Int) -> Unit, equip: (Int, Int, String, Int) -> Unit) {
+fun PartyPanel(s: GameState, open: Int, onOpen: (Int) -> Unit, preview: (Int, Int, String, Int) -> Unit, equip: (Int, Int, String, Int) -> Unit) {
     if (s.party.isEmpty()) return
-    var open by remember { mutableIntStateOf(0) }  // actorId of the open page, 0 = cards
+    // open: actorId of the open page, 0 = the cards (kept by CompanionScreen: swipes flip it, 0.2.0)
     val m = s.party.firstOrNull { it.actorId == open }
-    if (m == null) Cards(s.party) { open = it } else Page(s, m, onBack = { open = 0 }, onFlip = { open = it }, preview, equip)
+    if (m == null) Cards(s.party) { onOpen(it) } else Page(s, m, onBack = { onOpen(0) }, onFlip = { onOpen(it) }, preview, equip)
 }
 
 @Composable
