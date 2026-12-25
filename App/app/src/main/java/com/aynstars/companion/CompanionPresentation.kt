@@ -48,6 +48,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
@@ -180,44 +185,15 @@ private fun CompanionScreen(
                     tapRow = { kind, i -> run("asat.tapRow(${JSONObject.quote(kind)}, $i)") },
                     back = { run("asat.tapBack()") },
                 ) else QuietScreen()
-                // Swipe left / right = next / previous tab (player, 0.1.36). The map's own drag
-                // takes the swipe first (it consumes it), so on MAP a drag still moves the map;
-                // a swipe on the tab row switches there too.
-                Context.EXPLORE -> Column(
-                    Modifier.fillMaxSize().pointerInput(Unit) {
-                        var drag = 0f
-                        detectHorizontalDragGestures(
-                            onDragStart = { drag = 0f },
-                            onDragEnd = {
-                                val step = when { drag < -120f -> 1; drag > 120f -> -1; else -> 0 }
-                                if (step != 0) tab = Tab.entries[(tab.ordinal + step).coerceIn(0, Tab.entries.lastIndex)]
-                            },
-                            onHorizontalDrag = { change, d -> change.consume(); drag += d },
+                Context.EXPLORE -> ExploreTabs(tab, { tab = it }) { t ->
+                    when (t) {
+                        Tab.MAP -> Panel(Modifier.fillMaxSize(), padding = 4.dp) { MapPanel(map?.takeIf { it.id == s.mapId }, s.player, if (s.opts.markers) s.marks else emptyList()) }
+                        Tab.PARTY -> PartyPanel(
+                            s,
+                            preview = { a, slot, k, id -> run("asat.previewEquip($a, $slot, ${JSONObject.quote(k)}, $id)") },
+                            equip = { a, slot, k, id -> run("asat.equip($a, $slot, ${JSONObject.quote(k)}, $id)") },
                         )
-                    }.padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        for (t in Tab.entries) {
-                            val on = t == tab
-                            Text(
-                                (if (on) "✦ " else "  ") + t.label,
-                                color = if (on) Ink else Dim, fontSize = 15.sp,
-                                modifier = Modifier.clickable { tab = t }.padding(horizontal = 8.dp, vertical = 2.dp),
-                            )
-                        }
-                        Spacer(Modifier.weight(1f))
-                    }
-                    Box(Modifier.fillMaxWidth().weight(1f)) {
-                        when (tab) {
-                            Tab.MAP -> Panel(Modifier.fillMaxSize(), padding = 4.dp) { MapPanel(map?.takeIf { it.id == s.mapId }, s.player, if (s.opts.markers) s.marks else emptyList()) }
-                            Tab.PARTY -> PartyPanel(
-                                s,
-                                preview = { a, slot, k, id -> run("asat.previewEquip($a, $slot, ${JSONObject.quote(k)}, $id)") },
-                                equip = { a, slot, k, id -> run("asat.equip($a, $slot, ${JSONObject.quote(k)}, $id)") },
-                            )
-                            Tab.POCKET -> PocketPanel(pockets, s.party, s.canGear, used) { id, actor -> run("asat.useItem($id, $actor)") }
-                        }
+                        Tab.POCKET -> PocketPanel(pockets, s.party, s.canGear, used) { id, actor -> run("asat.useItem($id, $actor)") }
                     }
                 }
             }
@@ -226,6 +202,93 @@ private fun CompanionScreen(
         val u = s.achUnlock
         if (u != null) androidx.compose.runtime.key(u.seq) { AchievementCard(u) }
         if (dimAlpha > 0f) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = dimAlpha)))
+    }
+}
+
+/**
+ * MAP / PARTY / POCKET with swipes (player, 0.1.36) and their animation (0.1.37, player's pick
+ * "slight follow + slide"): while the finger moves sideways the page follows it a little
+ * (a third of the drag, at most 48 dp; at the first / last tab only a hint of it). Let go past
+ * 120 px and the next tab slides in from that side with a fade (Omori's launcher style); else
+ * the page springs back. The ✦ glides to the new tab name. The map's own drag consumes its
+ * moves first, so on MAP a drag still moves the map; a swipe on the tab row switches there.
+ */
+@Composable
+private fun ExploreTabs(tab: Tab, onTab: (Tab) -> Unit, page: @Composable (Tab) -> Unit) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val maxShift = with(density) { 48.dp.toPx() }
+    val shift = remember { androidx.compose.animation.core.Animatable(0f) }
+    val current by androidx.compose.runtime.rememberUpdatedState(tab)
+    val switchTo by androidx.compose.runtime.rememberUpdatedState(onTab)
+    val springBack = { scope.launch { shift.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 500f)) } }
+    Column(
+        Modifier.fillMaxSize().pointerInput(Unit) {
+            var drag = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { drag = 0f },
+                onDragEnd = {
+                    val step = when { drag < -120f -> 1; drag > 120f -> -1; else -> 0 }
+                    val next = (current.ordinal + step).coerceIn(0, Tab.entries.lastIndex)
+                    if (next != current.ordinal) switchTo(Tab.entries[next])
+                    springBack()
+                },
+                onDragCancel = { springBack() },
+                onHorizontalDrag = { change, d ->
+                    change.consume()
+                    drag += d
+                    val edge = (drag > 0 && current.ordinal == 0) || (drag < 0 && current.ordinal == Tab.entries.lastIndex)
+                    val v = (drag * if (edge) 0.1f else 0.33f).coerceIn(-maxShift, maxShift)
+                    scope.launch { shift.snapTo(v) }
+                },
+            )
+        }.padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        // Tab row: each name keeps room for the ✦ in front; one ✦ glides between them.
+        val starX = remember { androidx.compose.runtime.mutableStateMapOf<Tab, Float>() }
+        val target = starX[tab]
+        val glide = remember { androidx.compose.animation.core.Animatable(0f) }
+        var placed by remember { mutableStateOf(false) }
+        LaunchedEffect(target) {
+            if (target == null) return@LaunchedEffect
+            if (!placed) { glide.snapTo(target); placed = true }
+            else glide.animateTo(target, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 400f))
+        }
+        Box {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                for (t in Tab.entries) {
+                    val color by androidx.compose.animation.animateColorAsState(if (t == tab) Ink else Dim, tween(250), label = "tab")
+                    Text(
+                        "  " + t.label, color = color, fontSize = 15.sp,
+                        modifier = Modifier
+                            .onGloballyPositioned { starX[t] = it.positionInParent().x }
+                            .clickable { onTab(t) }.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+            }
+            if (target != null) Text(
+                "✦", color = Ink, fontSize = 15.sp,
+                modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset(glide.value.toInt(), 0) }.padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
+        Box(
+            Modifier.fillMaxWidth().weight(1f).graphicsLayer {
+                translationX = shift.value
+                alpha = 1f - 0.2f * (kotlin.math.abs(shift.value) / maxShift)
+            },
+        ) {
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                    (fadeIn(tween(260, delayMillis = 60)) + androidx.compose.animation.slideInHorizontally(tween(260, delayMillis = 60)) { w -> dir * w / 10 }) togetherWith
+                        (fadeOut(tween(140)) + androidx.compose.animation.slideOutHorizontally(tween(140)) { w -> -dir * w / 10 })
+                },
+                label = "tab",
+            ) { t -> Box(Modifier.fillMaxSize()) { page(t) } }
+        }
     }
 }
 

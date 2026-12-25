@@ -14,7 +14,8 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
   shows them; a tap on its info box shows or hides a hidden achievement.
 - **POCKET**: easier-to-read descriptions; items are used through a card per fighting member
   with an HP bar; gear is listed by who wears it, then the spare gear.
-- **Bottom screen**: swipe left / right to switch between MAP, PARTY and POCKET.
+- **Bottom screen**: swipe left / right to switch between MAP, PARTY and POCKET. The page
+  follows your finger a little, the next tab slides in, and the ✦ glides to its name.
 - **Battle**: tap a party portrait on the top screen to pick that ally (heals and the like).
 - **Profile**: L / R wrap around (L on the first member goes to the last, and back).
 - **POCKET**: what an item did shows inside the member's card, so nothing moves.
