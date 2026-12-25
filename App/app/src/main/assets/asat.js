@@ -816,13 +816,23 @@ asat.foeAt = (enemies, x, y) => {
 // Tap a party portrait to pick that ally (player, 0.1.37: heals in battle). The portraits are
 // one Window_BattleStatusUpgrade per fighter (its _actor); the ally list's rows are
 // $gameParty.battleMembers(), so the row is that actor's place there.
+// The portraits aren't always direct children of the window layer (player, 0.2.1: after a pick
+// on the bottom screen they sat 3 levels deep and a tap found nothing), so search the whole scene.
 asat.allyAt = (scene, x, y) => {
-    for (const w of scene._windowLayer ? scene._windowLayer.children : []) {
-        if (!w._actor || !w.visible || !w.isOpen || !w.isOpen() || w.constructor.name !== "Window_BattleStatusUpgrade") continue;
-        const p = w.worldTransform.applyInverse(new PIXI.Point(x, y));
-        if (p.x >= 0 && p.y >= 0 && p.x < w.width && p.y < w.height) return $gameParty.battleMembers().indexOf(w._actor);
-    }
-    return -1;
+    let hit = -1;
+    const walk = (o) => {
+        for (const w of o.children || []) {
+            if (hit >= 0) return;
+            if (!w.visible) continue;
+            if (w._actor && w.constructor.name === "Window_BattleStatusUpgrade" && w.isOpen && w.isOpen()) {
+                const p = w.worldTransform.applyInverse(new PIXI.Point(x, y));
+                if (p.x >= 0 && p.y >= 0 && p.x < w.width && p.y < w.height) { hit = $gameParty.battleMembers().indexOf(w._actor); return; }
+            }
+            walk(w);
+        }
+    };
+    walk(scene);
+    return hit;
 };
 nwcompat.patches.push({
     stage: "onload",

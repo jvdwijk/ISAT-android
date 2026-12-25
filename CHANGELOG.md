@@ -5,6 +5,9 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
 
 ## Unreleased
 
+- **Battle**: tapping a party portrait to pick an ally works again after choosing the move on
+  the bottom screen (it did nothing then).
+
 ## [0.2.0] - 2026-12-25
 
 **Swipes**
