@@ -101,6 +101,8 @@ All Kotlin is in `App/app/src/main/java/com/aynstars/companion/`.
 |---|---|
 | `MainActivity.kt`, `Launcher.kt`, `Ui.kt` | The launcher: PLAY, setup, the STEAM & SAVES and MODS pages, and the update button. |
 | `GameSetup.kt` | Find the game folder, or copy it out of GameNative with root. |
+| `GameDownload.kt`, `DownloadService.kt`, `GameDownloadUi.kt` | Download, check and update the game from Steam (JavaSteam's depot downloader, its own login id) into `Internal storage/InStarsAndTime`. A foreground service keeps it going with the screen off. `asat-install.json` in that folder records the checked manifest; an anonymous session reads Steam's newest one for the update check. |
+| `AsatApp.kt` | Caps Kotlin's IO threads at 8 before anything else runs: the downloader's unpack buffers are 8 MB per thread. |
 | `GameActivity.kt` | The game on the top screen. Owns the bottom screen while it runs. |
 | `GameWebView.kt`, `NwCompatBridge.kt`, `AsatBridge.kt` | The WebView and its bridges. |
 | `ThorPad.kt` | Controller state in standard-gamepad order. SELECT opens the backlog, R2 toggles fast forward. |

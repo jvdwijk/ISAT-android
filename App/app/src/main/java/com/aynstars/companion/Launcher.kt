@@ -178,15 +178,29 @@ private fun VersionLine() {
     }
 }
 
+/** True when [gameDir] is the www folder inside the Steam download folder (GameDownload.DOWNLOAD_DIR). */
+fun isDownloadDir(gameDir: String): Boolean =
+    runCatching { java.io.File(gameDir).canonicalPath == java.io.File(GameDownload.DOWNLOAD_DIR, "www").canonicalPath }.getOrDefault(false)
+
 /** Setup is done: the title, PLAY (focused, A starts it), the save line, the two settings buttons. */
 @Composable
 fun ReadyScreen(gameDir: String, onPlay: () -> Unit, onSettings: (SettingsTab) -> Unit) {
     val steam by SteamAccount.state.collectAsState()
+    // The game from Steam (GameDownload): an update to install, or one running. Only for the
+    // folder the app downloads into; a game somewhere else is the player's own business.
+    val ctx0 = androidx.compose.ui.platform.LocalContext.current
+    val steamGame = remember(gameDir) { GameDownload.init(ctx0); GameDownload.scan(); isDownloadDir(gameDir) }
+    val dl by GameDownload.state.collectAsState()
+    LaunchedEffect(steamGame) { if (steamGame && GameDownload.installed()) withContext(Dispatchers.IO) { GameDownload.checkLatest() } }
+    val gameBusy = steamGame && dl.running && dl.dir == GameDownload.DOWNLOAD_DIR.path
+    var dlError by remember { mutableStateOf<String?>(null) }
+    val update = rememberStartDownload { dlError = it }
     // A sync that may download saves is running: start once it's done (press again = now).
     var waiting by remember { mutableStateOf(false) }
     LaunchedEffect(waiting, steam.running) { if (waiting && !steam.running) onPlay() }
     val play = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { play.requestFocus() } }
+    // Also once an update is done: PLAY can't hold the focus while it's greyed out.
+    LaunchedEffect(gameBusy) { if (!gameBusy) runCatching { play.requestFocus() } }
     Box(Modifier.fillMaxSize().background(Night)) {
         StarField(count = 110, moving = true)
         Column(
@@ -197,11 +211,11 @@ fun ReadyScreen(gameDir: String, onPlay: () -> Unit, onSettings: (SettingsTab) -
             Title()
             Spacer(Modifier.height(26.dp))
             IsatButton(
-                if (waiting) "SYNCING…" else "PLAY",
+                when { gameBusy -> "UPDATING…"; waiting -> "SYNCING…"; else -> "PLAY" },
                 onClick = {
                     if (steam.running && steam.account != null && steam.cloudOn && !waiting) waiting = true else onPlay()
                 },
-                Modifier.width(340.dp), big = true, focus = play,
+                Modifier.width(340.dp), big = true, focus = play, enabled = !gameBusy,
             )
             Spacer(Modifier.height(10.dp))
             val (msg, color) = saveStatus(steam)
@@ -215,6 +229,25 @@ fun ReadyScreen(gameDir: String, onPlay: () -> Unit, onSettings: (SettingsTab) -
                 Spacer(Modifier.height(6.dp))
                 Text("Mods on: " + modsOn.joinToString(", "), fontSize = 14.sp, color = Dim)
             }
+            if (steamGame) when {
+                gameBusy -> {
+                    Spacer(Modifier.height(8.dp))
+                    Text(downloadLine(dl), fontSize = 14.sp, color = Dim)
+                }
+                dl.updateAvailable -> {
+                    Spacer(Modifier.height(10.dp))
+                    if (steam.account != null) {
+                        IsatButton("UPDATE THE GAME FROM STEAM ›", onClick = { dlError = null; update() })
+                    } else {
+                        Text("A game update is on Steam · sign in on STEAM & SAVES to get it", fontSize = 14.sp, color = Ink)
+                    }
+                }
+                dl.phase == GameDownload.Phase.Failed && dl.dir == GameDownload.DOWNLOAD_DIR.path -> {
+                    Spacer(Modifier.height(6.dp))
+                    Text("Game update: ${dl.message ?: "failed"}", fontSize = 14.sp, color = Bad, textAlign = TextAlign.Center)
+                }
+            }
+            dlError?.let { Spacer(Modifier.height(6.dp)); Text(it, fontSize = 14.sp, color = Bad) }
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 IsatButton(if (steam.account != null) "STEAM & SAVES ›" else "SAVES · CONNECT STEAM ›", onClick = { onSettings(SettingsTab.STEAM) })
@@ -401,13 +434,64 @@ private fun SteamPage(gameDir: String, first: FocusRequester) {
             }
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            Card("SHOW AS PLAYING", Modifier.weight(1f).fillMaxHeight()) {
-                Line(if (steam.playingOn) "On · Steam shows you in-game" else "Off · not shown on Steam", if (steam.playingOn) Ink else Dim, lines = 1)
+            Card("SHOW AS PLAYING", Modifier.weight(0.8f).fillMaxHeight()) {
+                Line(if (steam.playingOn) "On · Steam shows you in-game" else "Off · not shown on Steam", if (steam.playingOn) Ink else Dim, lines = 2)
                 Spacer(Modifier.weight(1f))
                 IsatButton(if (steam.playingOn) "TURN OFF" else "TURN ON", onClick = { SteamAccount.setPlayingOn(!steam.playingOn) })
             }
-            BackupsCard(gameDir, Modifier.weight(1f).fillMaxHeight(), null, fill = true)
+            if (isDownloadDir(gameDir)) GameFilesCard(Modifier.weight(1f).fillMaxHeight())
+            BackupsCard(gameDir, Modifier.weight(1.1f).fillMaxHeight(), null, fill = true)
         }
+    }
+}
+
+/**
+ * The game's files against Steam's (GameDownload): downloaded and checked → up to date or UPDATE;
+ * copied by hand → CHECK WITH STEAM, which repairs or updates them in place and from then on
+ * lets the app see updates. Saves and mods aren't in Steam's list, so they're never touched.
+ */
+@Composable
+private fun GameFilesCard(modifier: Modifier) {
+    val dl by GameDownload.state.collectAsState()
+    var error by remember { mutableStateOf<String?>(null) }
+    val start = rememberStartDownload { error = it }
+    val mine = dl.dir == GameDownload.DOWNLOAD_DIR.path
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { GameDownload.checkLatest() } }
+    Card("GAME FILES", modifier) {
+        when {
+            // Short lines: the card is a third of the row and the game's font is wide (0.2.2 screenshot).
+            mine && dl.running -> {
+                Line(downloadLine(dl), lines = 2)
+                Spacer(Modifier.weight(1f))
+                if (dl.phase != GameDownload.Phase.Checking) IsatButton("PAUSE", onClick = { GameDownload.pause() })
+            }
+            dl.installedGid != 0L -> {
+                Column {
+                    Line(
+                        when {
+                            dl.updateAvailable -> "An update is on Steam"
+                            dl.latestGid != 0L -> "From Steam · up to date"
+                            else -> "From Steam · checked"
+                        },
+                        if (dl.updateAvailable) Ink else Good, lines = 1,
+                    )
+                    Line("Saves and mods stay.", Dim, small = true, lines = 1)
+                }
+                Spacer(Modifier.weight(1f))
+                IsatButton(if (dl.updateAvailable) "UPDATE" else "CHECK FILES", onClick = { error = null; start() })
+            }
+            else -> {
+                // One column: a gap fewer than two lines, so the button fits the card's height.
+                Column {
+                    Line(if (mine && dl.phase == GameDownload.Phase.Paused) "Check paused at ${dl.percent.toInt()} %" else "Copied by hand", lines = 1)
+                    Line("Saves and mods stay.", Dim, small = true, lines = 1)
+                }
+                Spacer(Modifier.weight(1f))
+                IsatButton(if (mine && dl.phase == GameDownload.Phase.Paused) "RESUME" else "CHECK WITH STEAM", onClick = { error = null; start() })
+            }
+        }
+        // A reason it couldn't start wins over the last run's failure.
+        (error ?: dl.message?.takeIf { mine && dl.phase == GameDownload.Phase.Failed })?.let { Line(it, Bad, small = true) }
     }
 }
 

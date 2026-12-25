@@ -9,7 +9,7 @@ import `in`.dragonbra.javasteam.enums.EResult
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserver.CMsgClientGamesPlayed
 import `in`.dragonbra.javasteam.steam.handlers.ClientMsgHandler
 import `in`.dragonbra.javasteam.steam.handlers.steamfriends.SteamFriends
-import `in`.dragonbra.javasteam.steam.handlers.steamfriends.callback.PersonaStatesCallback
+import `in`.dragonbra.javasteam.steam.handlers.steamfriends.callback.PersonaStateCallback
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.LogOnDetails
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.SteamUser
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.LoggedOffCallback
@@ -118,9 +118,9 @@ object SteamPresence {
         })
         // Steam's own view of us, in the log: the app id it shows this account playing.
         var seenApp = -1
-        manager.subscribe(PersonaStatesCallback::class.java) { cb ->
-            if (cb.friendID == user.steamID && cb.gameAppID != seenApp) {
-                seenApp = cb.gameAppID
+        manager.subscribe(PersonaStateCallback::class.java) { cb ->
+            if (cb.friendId == user.steamID && cb.gamePlayedAppId != seenApp) {
+                seenApp = cb.gamePlayedAppId
                 Log.i(TAG, "presence: Steam shows us playing app=$seenApp")
             }
         }

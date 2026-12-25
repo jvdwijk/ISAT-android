@@ -29,3 +29,6 @@ keystore.properties
 
 # Private working notes (test diaries, personal notes); the public overview is docs/ARCHITECTURE.md.
 PLAN.md
+
+# Kotlin 2.x compiler caches
+App/.kotlin/

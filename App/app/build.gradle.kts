@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 // nwcompat (MIT, copied from Omori-DS's submodule into vendor/nwcompat) is prebuilt in
@@ -43,8 +44,8 @@ android {
         applicationId = "com.aynstars.companion"
         minSdk = 30
         targetSdk = 34
-        versionCode = 71
-        versionName = "0.2.1"
+        versionCode = 72
+        versionName = "0.2.2"
     }
 
     // One key for every build (debug included), so GitHub releases and builds from this PC
@@ -80,17 +81,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
         buildConfig = true
-    }
-
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
     }
 
     // JavaSteam's dependencies ship the same license/version files.
@@ -100,6 +93,10 @@ android {
             pickFirsts += setOf("META-INF/*.kotlin_module")
         }
     }
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
 tasks.named("preBuild") { dependsOn(copyNwcompat) }
@@ -116,11 +113,16 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
 
-    // Steam sign-in + achievements (same versions as Omori Dual Space: 1.5.0 is the last
-    // JavaSteam built with Kotlin 1.9). protobuf: JavaSteam lists it as runtime only, our code
-    // uses its message types. spongycastle: JavaSteam's CryptoHelper needs it on Android.
-    implementation("in.dragonbra:javasteam:1.5.0")
-    implementation("com.google.protobuf:protobuf-java:4.26.1")
+    // Steam sign-in, achievements, cloud saves and the game download (same versions as Omori
+    // Dual Space). protobuf: JavaSteam lists it as runtime only, our code uses its message types.
+    // spongycastle: JavaSteam's CryptoHelper needs it on Android.
+    implementation("in.dragonbra:javasteam:1.8.0")
+    implementation("com.google.protobuf:protobuf-java:4.31.1")
+    // Game download. Chunk decompression: JavaSteam leaves xz and zstd out (crashes on the first
+    // chunk without xz). zstd-jni 1.5.7-12: the last AAR that doesn't need compileSdk 37.
+    implementation("in.dragonbra:javasteam-depotdownloader:1.8.0")
+    implementation("org.tukaani:xz:1.13")
+    implementation("com.github.luben:zstd-jni:1.5.7-12@aar")
     implementation("com.madgag.spongycastle:prov:1.58.0.0")
     // QR code for the Steam sign-in.
     implementation("com.google.zxing:core:3.5.3")

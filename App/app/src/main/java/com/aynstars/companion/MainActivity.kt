@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,6 +48,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == Updater.ACTION_STATUS) Updater.onStatus(this, intent)
+        if (BuildConfig.DEBUG) debugDownload(this, intent)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,6 +61,8 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (BuildConfig.DEBUG) intent.getStringExtra("fakeUpdate")?.let { Updater.fake(it) }
+        // Debug-only download tests over adb into a test folder (--es dlTest <folder>, see debugDownload).
+        if (BuildConfig.DEBUG) debugDownload(this, intent)
         // Opened from the launcher while the game is suspended: straight back into it.
         if (GameActivity.resumable) {
             launchGame()
@@ -112,6 +117,58 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/**
+ * Debug-only download tests over adb, never on the player's own folder:
+ * `am start --activity-single-top -n com.aynstars.companion/.MainActivity --es dlTest <folder>`,
+ * `--ez dlPause true`, `--ez dlLatest true` (anonymous update check), `--el dlFreeBytes <n>`,
+ * `--ez dlNoLicenses true`. Logs tag ASAT-download every 5 s. The same extras also work without
+ * opening any screen (another app stays in front), as root:
+ * `su -c am start-foreground-service -a com.aynstars.companion.DEBUG_DOWNLOAD --es dlTest <folder> -n com.aynstars.companion/.DownloadService`.
+ */
+internal fun debugDownload(ctx: android.content.Context, i: Intent) {
+    GameDownload.init(ctx)
+    SteamAccount.init(ctx)
+    if (i.hasExtra("dlNoLicenses")) GameDownload.debugNoLicenses = i.getBooleanExtra("dlNoLicenses", false)
+    if (i.hasExtra("dlFreeBytes")) GameDownload.debugFreeBytes = i.getLongExtra("dlFreeBytes", -1L)
+    if (i.getBooleanExtra("dlPause", false)) { GameDownload.pause(); return }
+    if (i.getBooleanExtra("steamTest", false)) {
+        val dir = Prefs(ctx).gameDir ?: return
+        SteamAccount.debugSessionCheck(dir)
+        Thread({
+            Thread.sleep(1000)
+            while (SteamAccount.state.value.running) Thread.sleep(500)
+            val s = SteamAccount.state.value
+            android.util.Log.i("ASAT-download", "steamTest: cloudOn=${s.cloudOn} note=${s.note} cloudNote=${s.cloudNote} error=${s.error} cloudError=${s.cloudError} onSteam=${s.onSteam.size}")
+        }, "steam-test").apply { isDaemon = true }.start()
+        return
+    }
+    if (i.getBooleanExtra("dlLatest", false)) {
+        Thread({
+            GameDownload.checkLatest(everyMs = 0L)
+            val s = GameDownload.state.value
+            android.util.Log.i("ASAT-download", "latest: gid ${s.latestGid}, ${s.installBytes} B on disk, ${s.downloadBytes} B download")
+        }, "dl-latest").apply { isDaemon = true }.start()
+        return
+    }
+    val path = i.getStringExtra("dlTest") ?: return
+    if (java.io.File(path).canonicalPath == GameDownload.DOWNLOAD_DIR.canonicalPath) {
+        android.util.Log.w("ASAT-download", "dlTest is for test folders only, not $path")
+        return
+    }
+    val dir = java.io.File(path)
+    GameDownload.scan(dir)
+    val err = GameDownload.start(dir)
+    android.util.Log.i("ASAT-download", "debug start in $path: ${err ?: "started"}")
+    Thread({
+        while (true) {
+            val st = GameDownload.state.value
+            android.util.Log.i("ASAT-download", "state ${st.phase} ${"%.1f".format(st.percent)}% ${st.speed / 1_048_576} MB/s ${st.message ?: ""}")
+            if (!st.running) break
+            Thread.sleep(5000)
+        }
+    }, "dl-debug-log").apply { isDaemon = true }.start()
+}
+
 private enum class Page { READY, STEAM, MODS }
 
 /**
@@ -148,6 +205,20 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
 
     val dirOk = remember(gameDir, storageOk, refresh) { storageOk && GameSetup.isGameDir(gameDir) }
     LaunchedEffect(dirOk, gameDir) { if (dirOk) prefs.gameDir = gameDir }
+
+    // The Steam download (GameDownload): into Internal storage/InStarsAndTime, so www/ lands
+    // where the app looks first and saves (www/save) survive an uninstall.
+    remember { GameDownload.init(context); GameDownload.scan(); true }
+    val dl by GameDownload.state.collectAsState()
+    val downloadFocus = remember { FocusRequester() }
+    // Downloaded and checked: play from it.
+    LaunchedEffect(dl.phase) {
+        if (dl.phase == GameDownload.Phase.Installed && dl.dir == GameDownload.DOWNLOAD_DIR.path && !dirOk) {
+            gameDir = GameSetup.COPY_TARGET
+            prefs.gameDir = gameDir
+            refresh++
+        }
+    }
 
     LaunchedEffect(storageOk, dirOk, refresh) {
         if (!storageOk || dirOk) return@LaunchedEffect
@@ -201,7 +272,12 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
                             Text("Copying from GameNative… ${((copyProgress ?: 0f) * 100).toInt()}%", fontSize = 15.sp)
                             LinearProgressIndicator(progress = { copyProgress ?: 0f }, modifier = Modifier.width(400.dp), color = Ink, trackColor = Faint)
                         }
-                        gameNative -> {
+                        else -> DownloadStep(downloadFocus)
+                    }
+                    // The other ways in, under the download (not while something is copying).
+                    if (!searching && copyProgress == null && !dl.running) {
+                        Text("OR", fontSize = 13.sp, color = Dim, letterSpacing = 2.sp)
+                        if (gameNative) {
                             Text("Found In Stars and Time in GameNative. Copy its game files (about 215 MB) to ${GameSetup.COPY_TARGET}?", fontSize = 15.sp, color = Dim)
                             IsatButton("COPY FROM GAMENATIVE", onClick = {
                                 copyError = null
@@ -214,8 +290,8 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
                                 }
                             })
                         }
-                        else -> Text(
-                            "Copy the game's www folder (from the Steam install: In Stars And Time/www) to " +
+                        Text(
+                            "Copy the game's www folder from a PC (the Steam install: In Stars And Time/www) to " +
                                 "${GameSetup.COPY_TARGET}, then come back here.",
                             fontSize = 15.sp, color = Dim,
                         )

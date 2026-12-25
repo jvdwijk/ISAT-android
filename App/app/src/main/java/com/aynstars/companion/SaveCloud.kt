@@ -4,14 +4,12 @@ import android.content.SharedPreferences
 import com.google.protobuf.CodedInputStream
 import com.google.protobuf.CodedOutputStream
 import com.google.protobuf.WireFormat
-import `in`.dragonbra.javasteam.base.ClientMsgProtobuf
+import `in`.dragonbra.javasteam.base.PacketClientMsgProtobuf
 import `in`.dragonbra.javasteam.enums.EResult
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesUnifiedBaseSteamclient.NoResponse
 import `in`.dragonbra.javasteam.steam.handlers.steamunifiedmessages.SteamUnifiedMessages
 import `in`.dragonbra.javasteam.steam.handlers.steamunifiedmessages.UnifiedService
 import `in`.dragonbra.javasteam.steam.steamclient.SteamClient
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -19,6 +17,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
 /**
@@ -35,9 +34,10 @@ import java.util.zip.ZipInputStream
  * Nothing is ever deleted, on either side. Downloads are never written while the game is open:
  * then (and in [full] = false runs, from the game itself) only uploads happen.
  *
- * JavaSteam 1.5.0 has no Cloud service classes, so the six calls are encoded by hand (field
- * numbers from JavaSteam 1.8.0's steammessages_cloud.steamclient.proto) and carried inside its
- * empty NoResponse message, whose unknown fields protobuf passes through untouched.
+ * Written for JavaSteam 1.5.0, which had no Cloud service classes, so the six calls are encoded by
+ * hand (field numbers from steammessages_cloud.steamclient.proto) and carried inside the empty
+ * NoResponse message, whose unknown fields protobuf passes through untouched. Kept that way on
+ * 1.8.0 (only the sending changed): the sync logic stays exactly as tested.
  */
 object SaveCloud {
     private const val APP_ID = 1677310
@@ -46,7 +46,17 @@ object SaveCloud {
     /** Our own file next to the saves (nwcompat's achievement store), not part of the game. */
     private val SKIP = setOf("nwcompat.json")
 
-    private class Cloud(um: SteamUnifiedMessages) : UnifiedService(um) // → "Cloud.<Method>#1"
+    /**
+     * JavaSteam 1.8.0 hands each reply to the service registered under its name ("Cloud"), which
+     * must post it. Every reply is read as NoResponse, so its fields stay unknown fields for [Msg].
+     * Not private: createService builds it by reflection.
+     */
+    internal class Cloud(um: SteamUnifiedMessages) : UnifiedService(um) {
+        override val serviceName = "Cloud"
+        override fun handleResponseMsg(methodName: String, packetMsg: PacketClientMsgProtobuf) =
+            postResponseMsg<NoResponse.Builder>(NoResponse::class.java, packetMsg)
+        override fun handleNotificationMsg(methodName: String, packetMsg: PacketClientMsgProtobuf) = Unit
+    }
 
     // ---- protobuf by hand ----
 
@@ -88,10 +98,11 @@ object SaveCloud {
     }
 
     private fun call(cloud: Cloud, method: String, body: ByteArray): Msg {
-        val job = cloud.sendMessage(NoResponse.newBuilder().mergeFrom(body).build(), method)
-        val resp = runBlocking { withTimeout(30_000) { job.toDeferred().await() } }
+        val job = cloud.unifiedMessages!!.sendMessage<NoResponse.Builder, NoResponse.Builder>(
+            NoResponse.Builder::class.java, "Cloud.$method#1", NoResponse.newBuilder().mergeFrom(body).build())
+        val resp = job.toFuture().get(30, TimeUnit.SECONDS)
         if (resp.result != EResult.OK) throw IOException("Steam Cloud refused $method (${resp.result}).")
-        return Msg(ClientMsgProtobuf<NoResponse.Builder>(NoResponse::class.java, resp.packetMsg).body.build().toByteArray())
+        return Msg(resp.body.build().toByteArray())
     }
 
     // ---- state of the last sync ----
@@ -121,7 +132,8 @@ object SaveCloud {
 
     /** Runs one sync on a signed-in [client]. Returns a short note; throws with a reason on failure. */
     fun run(client: SteamClient, saveDir: File, prefs: SharedPreferences, full: Boolean): String {
-        val cloud = Cloud(client.getHandler(SteamUnifiedMessages::class.java) ?: throw IOException("No Steam service handler."))
+        val cloud = (client.getHandler(SteamUnifiedMessages::class.java) ?: throw IOException("No Steam service handler."))
+            .createService(Cloud::class.java)
         saveDir.mkdirs()
 
         // Everything Steam keeps for the game (synced_change_number 0 = the full list).

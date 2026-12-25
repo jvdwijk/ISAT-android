@@ -5,6 +5,15 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
 
 ## Unreleased
 
+- **Get the game from Steam inside the app.** Setup now offers DOWNLOAD FROM STEAM: sign in with
+  the Steam app on your phone and the app downloads In Stars and Time to
+  `Internal storage/InStarsAndTime`, checks every file and starts. No PC and no root needed.
+  Pause and resume any time; it keeps going with the screen off. Copying from GameNative or from
+  a PC still works.
+- **Game updates from Steam.** When Steam has a newer version of the game, the start screen shows
+  UPDATE THE GAME FROM STEAM. A copy you made by hand can be checked once on STEAM & SAVES →
+  GAME FILES → CHECK WITH STEAM: it repairs or updates the files in place, and from then on the
+  app sees updates. Saves and mods are never touched.
 - **Battle**: tapping a party portrait to pick an ally works again after choosing the move on
   the bottom screen (it did nothing then).
 

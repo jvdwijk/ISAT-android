@@ -49,8 +49,8 @@ It only ever shows what your save has already seen, so it won't spoil anything.
 
 ## Requirements
 - AYN Thor (Android 11 or newer). Other dual-screen devices are untested.
-- Your own copy of In Stars and Time (Steam, version 1.0.6.3). The app comes without the
-  game; it plays the copy you own.
+- Your own copy of In Stars and Time on Steam. The app comes without the game: it downloads
+  the copy you own, or plays one you copy over yourself.
 - Root is optional. It's only needed to copy the game out of GameNative.
 
 ## Install
@@ -61,6 +61,9 @@ It only ever shows what your save has already seen, so it won't spoil anything.
 Later versions show up on the start screen as **UPDATE TO V…**; one tap installs them.
 
 On first start, give the app **All files access**, then bring the game:
+- **From Steam (easiest):** sign in by scanning a QR code with the Steam app on your phone, then
+  press **DOWNLOAD FROM STEAM**. The game goes to `Internal storage/InStarsAndTime`, every file
+  is checked, and later game updates show up on the start screen.
 - **From a PC:** copy the game's `www` folder (in the Steam folder `In Stars And Time`) to
   `Internal storage/InStarsAndTime/www`. The app finds it by itself.
 - **From GameNative (root):** if you installed the game in GameNative, the app can copy it
@@ -163,6 +166,9 @@ deletes it, together with the saved achievement list of that account.
   "In-Game: In Stars and Time" with play time. Your Steam friends can see that status. Turn
   it off with SHOW AS PLAYING.
 - **Steam's image server:** the achievement icons.
+- **Steam's download servers:** the game's files, only when you download, check or update the
+  game. Checking whether Steam has a newer version uses an anonymous connection: no account,
+  nothing about you.
 - **GitHub:** checking whether a newer release exists. Nothing about you is sent.
 
 **What stays on your device:** your game files, mods, save backups and settings.
@@ -170,6 +176,8 @@ deletes it, together with the saved achievement list of that account.
 **Permissions, and why:**
 - **All files access:** your game folder, saves and mods are in shared storage.
 - **Install apps:** for the in-app updater. Android asks you to confirm every update.
+- **Notifications, foreground service, keep awake:** the game download's progress notification
+  with its Pause button, and keeping the download going with the screen off.
 - **Vibrate:** rumble.
 - **Internet:** Steam and GitHub.
 

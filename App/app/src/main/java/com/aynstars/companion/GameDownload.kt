@@ -1,0 +1,419 @@
+package com.aynstars.companion
+
+import android.content.Context
+import android.os.StatFs
+import android.util.Log
+import `in`.dragonbra.javasteam.depotdownloader.DepotDownloader
+import `in`.dragonbra.javasteam.depotdownloader.IDownloadListener
+import `in`.dragonbra.javasteam.depotdownloader.data.AppItem
+import `in`.dragonbra.javasteam.depotdownloader.data.DownloadItem
+import `in`.dragonbra.javasteam.enums.EDepotFileFlag
+import `in`.dragonbra.javasteam.enums.EResult
+import `in`.dragonbra.javasteam.steam.discovery.ServerQuality
+import `in`.dragonbra.javasteam.steam.handlers.steamapps.License
+import `in`.dragonbra.javasteam.steam.handlers.steamapps.PICSRequest
+import `in`.dragonbra.javasteam.steam.handlers.steamapps.SteamApps
+import `in`.dragonbra.javasteam.steam.handlers.steamapps.callback.LicenseListCallback
+import `in`.dragonbra.javasteam.steam.handlers.steamuser.LogOnDetails
+import `in`.dragonbra.javasteam.steam.handlers.steamuser.SteamUser
+import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.LoggedOnCallback
+import `in`.dragonbra.javasteam.steam.steamclient.SteamClient
+import `in`.dragonbra.javasteam.steam.steamclient.callbackmgr.CallbackManager
+import `in`.dragonbra.javasteam.steam.steamclient.callbacks.ConnectedCallback
+import `in`.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback
+import `in`.dragonbra.javasteam.types.DepotManifest
+import `in`.dragonbra.javasteam.types.KeyValue
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+
+/**
+ * In-app download and update of In Stars and Time from Steam (PLAN, in-app game download).
+ * Ported from Omori Dual Space's GameDownload.kt, with its own Steam session (login id "ASDL", so
+ * it never kicks the achievement / cloud ("ASAT") or presence ("ASAP") sessions).
+ *
+ * - What: the game's Windows depot, picked from Steam's app info each session (the one with a
+ *   public manifest and windows in its os list). The whole depot: www/ plus the NW.js runtime we
+ *   don't use, kept so resume and update stay plain.
+ * - Where: [DOWNLOAD_DIR] in shared storage, so www/ lands at GameSetup.COPY_TARGET, where the app
+ *   already looks, and saves in www/save survive an uninstall. Needs All files access.
+ * - Pause = close the downloader; resume = run it again: it checks files already on disk and
+ *   fetches only missing or changed chunks. That's also how a copied game is checked and updated:
+ *   files the manifest doesn't list (saves, mods/, our own files) are never touched.
+ * - File check afterwards: every file of the saved manifest, size + SHA-1. Passed →
+ *   `asat-install.json` in the folder (manifest gid). That file is what "installed" means.
+ * - Update check: [checkLatest] reads the public manifest gid from an anonymous session (Steam
+ *   gives app info without an account; found in Omori Dual Space), compared with the install file.
+ * - No key step: ISAT's files aren't encrypted.
+ */
+object GameDownload {
+    private const val TAG = "ASAT-download"
+    const val APP_ID = 1677310
+    /** Holds www/ (GameSetup.COPY_TARGET), the depot's root. */
+    val DOWNLOAD_DIR = File(GameSetup.COPY_TARGET).parentFile!!
+    private const val INSTALL_FILE = "asat-install.json"
+    private const val LOGIN_ID = 0x4153444C // "ASDL"
+    private val RETRY_LATER = setOf(EResult.ServiceUnavailable, EResult.TryAnotherCM, EResult.Busy, EResult.Timeout)
+    /** Before Steam's app info has been read: the game's size on disk as last seen (~215 MB of www + NW.js). */
+    private const val GUESS_BYTES = 400_000_000L
+
+    enum class Phase { Waiting, Downloading, Checking, Paused, Failed, Installed }
+
+    data class State(
+        val phase: Phase? = null,
+        val percent: Float = 0f,
+        /** Compressed bytes per second, over the last few seconds. */
+        val speed: Long = 0L,
+        val message: String? = null,
+        val dir: String? = null,
+        /** Manifest gid of the checked install in [dir], 0 = none. */
+        val installedGid: Long = 0L,
+        /** Steam's current public manifest gid and sizes (0 = not read yet). */
+        val latestGid: Long = 0L,
+        val installBytes: Long = 0L,
+        val downloadBytes: Long = 0L,
+        /** Whether the last run was over files already there (check / update) rather than a fresh download. */
+        val updating: Boolean = false,
+    ) {
+        val running get() = phase == Phase.Waiting || phase == Phase.Downloading || phase == Phase.Checking
+        val updateAvailable get() = installedGid != 0L && latestGid != 0L && installedGid != latestGid
+    }
+
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state
+    private lateinit var app: Context
+    @Volatile private var pauseRequested = false
+    /** Counts start() calls: a watcher of an older run (Pause, then Resume quickly) leaves the new one alone. */
+    @Volatile private var generation = 0
+    @Volatile private var depotId = 0
+    @Volatile private var latestAt = 0L
+
+    fun init(context: Context) {
+        if (::app.isInitialized) return
+        app = context.applicationContext
+    }
+
+    /** Reads [dir]'s install record (no Steam). Call when the folder is chosen or the app opens. */
+    fun scan(dir: File = DOWNLOAD_DIR) {
+        if (_state.value.running) return
+        val gid = readInstalledGid(dir)
+        // Files from an earlier, unfinished download (the downloader's own folder): show Resume.
+        val partial = gid == 0L && File(dir, DepotDownloader.CONFIG_DIR).isDirectory && !File(dir, "www/index.html").isFile
+        _state.update { it.copy(dir = dir.path, installedGid = gid, phase = when {
+            gid != 0L -> Phase.Installed
+            it.phase == Phase.Paused || it.phase == Phase.Failed -> it.phase
+            partial -> Phase.Paused
+            else -> null
+        }) }
+    }
+
+    /** True when [dir] holds a game this app downloaded (or checked) and the file check passed. */
+    fun installed(dir: File = DOWNLOAD_DIR) = readInstalledGid(dir) != 0L
+
+    private fun readInstalledGid(dir: File): Long = runCatching {
+        JSONObject(File(dir, INSTALL_FILE).readText()).getString("gid").toLong()
+    }.getOrDefault(0L)
+
+    /** Debug builds only (tests over adb): pretend the account has no licenses / the disk is full. */
+    @Volatile var debugNoLicenses = false
+    @Volatile var debugFreeBytes = -1L
+
+    fun freeBytes(dir: File): Long = if (BuildConfig.DEBUG && debugFreeBytes >= 0) debugFreeBytes else runCatching {
+        var d: File? = dir
+        while (d != null && !d.exists()) d = d.parentFile
+        StatFs((d ?: dir).path).availableBytes
+    }.getOrDefault(Long.MAX_VALUE)
+
+    /** Start (or resume, check, or update) the download into [dir]. Returns a message when it can't start. */
+    @Synchronized
+    fun start(dir: File = DOWNLOAD_DIR): String? {
+        if (_state.value.running) return if (_state.value.dir == dir.path) null else "A download is already running."
+        val login = SteamAccount.login() ?: return "Sign in with Steam first."
+        val known = _state.value.installBytes.takeIf { it > 0 } ?: GUESS_BYTES
+        val have = if (dir.isDirectory) dir.walkTopDown().onEnter { it.name != "mods" && it.name != "save" }.filter { it.isFile }.sumOf { it.length() } else 0L
+        val need = (known - have).coerceAtLeast(0L) * 21 / 20
+        if (freeBytes(dir) < need) return "Not enough free space: ${need / 1_048_576} MB needed."
+        pauseRequested = false
+        val gen = ++generation
+        val updating = File(dir, "www/index.html").isFile
+        _state.update { it.copy(phase = Phase.Waiting, dir = dir.path, speed = 0L, updating = updating, message = "Connecting to Steam…") }
+        Thread({ session(dir, login, gen) }, "asat-download").apply { isDaemon = true }.start()
+        // Keeps it going with the app in the background (notification, wake + Wi-Fi lock).
+        DownloadService.start(app)
+        return null
+    }
+
+    fun pause() {
+        val s = _state.value
+        if (s.phase == Phase.Waiting || s.phase == Phase.Downloading) {
+            pauseRequested = true
+            _state.update { it.copy(message = "Pausing…") }
+        }
+    }
+
+    private fun set(gen: Int, phase: Phase, message: String? = null, percent: Float? = null) {
+        if (gen != generation) return
+        _state.update { it.copy(phase = phase, message = message, percent = percent ?: it.percent, speed = 0L) }
+    }
+
+    // ---- one Steam session: sign in, licenses, app info, download ----
+
+    private fun session(dir: File, login: Pair<String, String>, gen: Int) {
+        val config = steamConfig()
+        val client = SteamClient(config)
+        val manager = CallbackManager(client)
+        val user = client.getHandler(SteamUser::class.java)!!
+        var done = false
+        var retries = 0
+        var retrying = false
+        var loggedOn = false
+        var worker: Thread? = null
+
+        manager.subscribe(ConnectedCallback::class.java) {
+            user.logOn(LogOnDetails(username = login.first, accessToken = login.second, shouldRememberPassword = true, loginID = LOGIN_ID))
+        }
+        manager.subscribe(LoggedOnCallback::class.java) { cb ->
+            if (cb.result != EResult.OK) {
+                // Busy login server: mark it bad, reconnect to the next (as SteamAccount does).
+                if (cb.result in RETRY_LATER && retries < 2) {
+                    client.currentEndpoint?.let { client.servers.tryMark(it, config.protocolTypes, ServerQuality.BAD) }
+                    retries++
+                    retrying = true
+                    _state.update { it.copy(message = "Steam was busy, trying another server…") }
+                    client.disconnect()
+                    return@subscribe
+                }
+                set(gen, Phase.Failed, "Steam refused the sign-in: ${cb.result}")
+                client.disconnect()
+                return@subscribe
+            }
+            loggedOn = true
+            _state.update { it.copy(message = "Signed in. Waiting for your licenses…") }
+        }
+        manager.subscribe(LicenseListCallback::class.java) { cb ->
+            if (cb.result != EResult.OK) {
+                set(gen, Phase.Failed, "Steam didn't send the license list (${cb.result}).")
+                client.disconnect()
+                return@subscribe
+            }
+            val licenses = cb.licenseList
+            // App info and the download block: off the callback thread.
+            worker = Thread({
+                try { work(dir, client, licenses, gen) }
+                catch (e: Exception) { Log.e(TAG, "download failed", e); set(gen, Phase.Failed, "Download failed: ${e.message ?: e.javaClass.simpleName}") }
+                finally { runCatching { user.logOff() }; client.disconnect() }
+            }, "asat-download-work").apply { isDaemon = true; start() }
+        }
+        manager.subscribe(DisconnectedCallback::class.java) {
+            if (retrying && !pauseRequested) {
+                retrying = false
+                Thread.sleep(1500L * retries)
+                client.connect()
+            } else {
+                if (!loggedOn && _state.value.phase == Phase.Waiting) {
+                    set(gen, if (pauseRequested) Phase.Paused else Phase.Failed, if (pauseRequested) null else "Couldn't reach Steam. Check the Wi-Fi.")
+                }
+                done = true
+            }
+        }
+
+        client.connect()
+        // 90 s until the work starts; after that the session lasts as long as the download.
+        val deadline = System.currentTimeMillis() + 90_000L
+        while (!done && (worker != null || System.currentTimeMillis() < deadline)) {
+            if (worker == null && pauseRequested) { set(gen, Phase.Paused); client.disconnect() }
+            manager.runWaitCallbacks(1000L)
+        }
+        if (!done) {
+            client.disconnect()
+            if (_state.value.phase == Phase.Waiting) set(gen, Phase.Failed, "Steam didn't answer in time.")
+        }
+        worker?.join()
+        // Steam dropped us mid-download without the work noticing: not stuck on "Downloading".
+        if (gen == generation && (_state.value.phase == Phase.Waiting || _state.value.phase == Phase.Downloading)) {
+            set(gen, if (pauseRequested) Phase.Paused else Phase.Failed, if (pauseRequested) null else "Steam ended the session. Try again.")
+        }
+    }
+
+    private fun work(dir: File, client: SteamClient, licensesIn: List<License>, gen: Int) {
+        val licenses = if (BuildConfig.DEBUG && debugNoLicenses) emptyList() else licensesIn
+        appInfo(client)
+        val depot = depotId.takeIf { it != 0 } ?: run { set(gen, Phase.Failed, "Steam's app info named no Windows files for In Stars and Time."); return }
+        // Without the game on the account the downloader quietly fetches nothing (Omori Dual
+        // Space, 2026-12-22): check first and say so plainly.
+        _state.update { it.copy(message = "Checking that your account has In Stars and Time…") }
+        if (!owns(client, licenses)) {
+            Log.i(TAG, "account doesn't own the game (${licenses.size} licenses)")
+            set(gen, Phase.Failed, "This Steam account doesn't have In Stars and Time. Sign in with the account that owns it.")
+            return
+        }
+        if (pauseRequested) { set(gen, Phase.Paused); return }
+        dir.mkdirs()
+        File(dir, INSTALL_FILE).delete() // not installed until the file check passes again
+        _state.update { it.copy(installedGid = 0L) }
+        val t0 = System.currentTimeMillis()
+        var failure: Throwable? = null
+        // The chunk callback's percent is 0–1 and its byte counts are running totals. Speed =
+        // growth of the total over about 3 s. Callbacks come from several threads, so a total can
+        // arrive out of order: keep the max.
+        var pct = 0f
+        var bytes = 0L
+        val window = ArrayDeque<Pair<Long, Long>>()
+        var lastUi = 0L
+        set(gen, Phase.Downloading, "Starting…", 0f)
+        // VZipUtil keeps an 8 MB buffer per worker thread: AsatApp caps the IO pool, plus largeHeap.
+        val dd = DepotDownloader(client, licenses, debug = false, maxDownloads = 8, maxDecompress = 8, maxFileWrites = 4)
+        dd.addListener(object : IDownloadListener {
+            override fun onStatusUpdate(message: String) { Log.d(TAG, message) }
+            override fun onDownloadFailed(item: DownloadItem, error: Throwable) { failure = error; Log.e(TAG, "failed", error) }
+            override fun onChunkCompleted(depotId: Int, depotPercentComplete: Float, compressedBytes: Long, uncompressedBytes: Long) {
+                val now = System.currentTimeMillis()
+                val p: Float
+                val speed: Long
+                synchronized(window) {
+                    pct = maxOf(pct, depotPercentComplete * 100f)
+                    bytes = maxOf(bytes, compressedBytes)
+                    window.addLast(now to bytes)
+                    while (window.size > 1 && now - window.first().first > 3000) window.removeFirst()
+                    if (now - lastUi < 250) return
+                    lastUi = now
+                    p = pct
+                    val dt = window.last().first - window.first().first
+                    speed = if (dt < 500) 0L else (window.last().second - window.first().second) * 1000 / dt
+                }
+                if (!pauseRequested && gen == generation) _state.update { it.copy(phase = Phase.Downloading, percent = p, speed = speed, message = null) }
+            }
+            override fun onDepotCompleted(depotId: Int, compressedBytes: Long, uncompressedBytes: Long) {
+                Log.i(TAG, "depot $depotId done: ${compressedBytes / 1_048_576} MiB downloaded, ${uncompressedBytes / 1_048_576} MiB on disk, ${(System.currentTimeMillis() - t0) / 1000} s")
+            }
+        })
+        try {
+            dd.add(AppItem(APP_ID, installDirectory = dir.absolutePath, depot = listOf(depot)))
+            dd.finishAdding()
+            val completion = dd.getCompletion()
+            while (true) {
+                if (pauseRequested) {
+                    Log.i(TAG, "paused after ${(System.currentTimeMillis() - t0) / 1000} s, ${bytes / 1_048_576} MiB")
+                    set(gen, Phase.Paused)
+                    return
+                }
+                if (gen != generation) return
+                try { completion.get(500, TimeUnit.MILLISECONDS); break } catch (_: TimeoutException) {}
+            }
+        } catch (e: Exception) {
+            failure = failure ?: e
+        } finally {
+            runCatching { dd.close() }
+        }
+        failure?.let { set(gen, Phase.Failed, "Download failed: ${it.message ?: it.javaClass.simpleName}"); return }
+        set(gen, Phase.Checking, "Checking files…", 0f)
+        val gid = verify(dir, depot, gen) ?: return
+        _state.update { it.copy(phase = Phase.Installed, installedGid = gid, latestGid = if (it.latestGid == 0L) gid else it.latestGid, percent = 100f, message = null) }
+        Log.i(TAG, "installed in ${dir.path}: depot $depot, manifest $gid, ${(System.currentTimeMillis() - t0) / 1000} s")
+    }
+
+    /**
+     * Steam's newest public manifest, from an anonymous session (no account needed), at most once
+     * every [everyMs]. Blocks (call off the main thread). Fills latestGid / sizes; quiet on failure.
+     */
+    fun checkLatest(everyMs: Long = 30 * 60_000L) {
+        if (_state.value.running || System.currentTimeMillis() - latestAt < everyMs) return
+        latestAt = System.currentTimeMillis()
+        val client = SteamClient(steamConfig())
+        val manager = CallbackManager(client)
+        val user = client.getHandler(SteamUser::class.java)!!
+        var done = false
+        manager.subscribe(ConnectedCallback::class.java) { user.logOnAnonymous() }
+        manager.subscribe(LoggedOnCallback::class.java) { cb ->
+            if (cb.result != EResult.OK) { Log.w(TAG, "latest: anonymous sign-in ${cb.result}"); client.disconnect(); return@subscribe }
+            Thread({
+                runCatching { appInfo(client) }.onFailure { Log.w(TAG, "latest: ${it.message}") }
+                runCatching { user.logOff() }
+                client.disconnect()
+            }, "asat-latest").apply { isDaemon = true; start() }
+        }
+        manager.subscribe(DisconnectedCallback::class.java) { done = true }
+        client.connect()
+        val deadline = System.currentTimeMillis() + 45_000L
+        while (!done && System.currentTimeMillis() < deadline) manager.runWaitCallbacks(1000L)
+        if (!done) { client.disconnect(); latestAt = 0L }
+    }
+
+    /**
+     * Whether one of the account's licenses (packages) contains the game: PICS package info lists
+     * each package's app ids. Batches of 400, stops when found.
+     */
+    private fun owns(client: SteamClient, licenses: List<License>): Boolean {
+        val apps = client.getHandler(SteamApps::class.java)!!
+        for (batch in licenses.map { PICSRequest(it.packageID, it.accessToken) }.chunked(400)) {
+            val res = apps.picsGetProductInfo(emptyList(), batch).toFuture().get(60, TimeUnit.SECONDS)
+            if (res.results.any { cb -> cb.packages.values.any { p -> p.keyValues["appids"].children.any { it.asInteger() == APP_ID } } }) return true
+        }
+        return false
+    }
+
+    /**
+     * The game's app info: which depot holds the Windows files (a public manifest, windows or no
+     * os list, English or no language), its newest manifest gid and sizes, into the state.
+     */
+    private fun appInfo(client: SteamClient) {
+        val apps = client.getHandler(SteamApps::class.java)!!
+        val res = apps.picsGetProductInfo(listOf(PICSRequest(APP_ID)), emptyList()).toFuture().get(60, TimeUnit.SECONDS)
+        val info = res.results.flatMap { it.apps.values }.firstOrNull { it.id == APP_ID } ?: run { Log.w(TAG, "no app info"); return }
+        var kv = info.keyValues
+        if (kv["depots"] === KeyValue.INVALID && kv["appinfo"] !== KeyValue.INVALID) kv = kv["appinfo"]
+        data class Depot(val id: Int, val os: String, val lang: String, val gid: Long, val size: Long, val download: Long)
+        val depots = kv["depots"].children.mapNotNull { d ->
+            val id = d.name?.toIntOrNull() ?: return@mapNotNull null
+            val pub = d["manifests"]["public"]
+            val gid = (pub["gid"].value ?: pub.value)?.toLongOrNull() ?: return@mapNotNull null
+            Depot(id, d["config"]["oslist"].value.orEmpty(), d["config"]["language"].value.orEmpty(), gid,
+                pub["size"].value?.toLongOrNull() ?: 0L, pub["download"].value?.toLongOrNull() ?: 0L)
+        }
+        Log.i(TAG, "app info: change ${info.changeNumber}, depots " + depots.joinToString { "${it.id} os=${it.os.ifEmpty { "-" }} lang=${it.lang.ifEmpty { "-" }} gid=${it.gid} size=${it.size}" })
+        val pick = depots.filter { (it.os.isEmpty() || it.os.contains("windows")) && (it.lang.isEmpty() || it.lang == "english") }
+            .sortedWith(compareBy({ !it.os.contains("windows") }, { it.lang.isNotEmpty() }))
+            .firstOrNull() ?: run { Log.w(TAG, "no Windows depot with a public manifest"); return }
+        depotId = pick.id
+        _state.update { it.copy(latestGid = pick.gid, installBytes = pick.size.takeIf { s -> s > 0 } ?: it.installBytes,
+            downloadBytes = pick.download.takeIf { s -> s > 0 } ?: it.downloadBytes) }
+    }
+
+    /** Every file of the depot's newest saved manifest: exists, right size, SHA-1 matches. Returns the gid. */
+    private fun verify(dir: File, depot: Int, gen: Int): Long? {
+        val cfg = File(dir, DepotDownloader.CONFIG_DIR)
+        val mf = cfg.listFiles { f -> f.name.startsWith("${depot}_") && f.name.endsWith(".manifest") }?.maxByOrNull { it.lastModified() }
+            ?: run { set(gen, Phase.Failed, "Steam sent no files for In Stars and Time. Try again in a minute."); return null }
+        val manifest = DepotManifest.loadFromFile(mf.path) ?: run { set(gen, Phase.Failed, "Couldn't read ${mf.name}."); return null }
+        // Symlinks have no content to hash (and shared storage can't hold them): not checked.
+        val files = manifest.files.filter { !it.flags.contains(EDepotFileFlag.Directory) && !it.flags.contains(EDepotFileFlag.Symlink) }
+        val total = files.sumOf { it.totalSize }.coerceAtLeast(1)
+        var doneBytes = 0L
+        var bad = 0
+        val buf = ByteArray(1 shl 16)
+        var lastUi = 0L
+        for (f in files) {
+            if (gen != generation) return null
+            val file = File(dir, f.fileName.replace('\\', '/'))
+            doneBytes += f.totalSize
+            if (!file.isFile || file.length() != f.totalSize) { bad++; Log.w(TAG, "missing or wrong size: ${f.fileName}"); continue }
+            if (f.totalSize == 0L) continue // empty: the size is all there is to check
+            val md = MessageDigest.getInstance("SHA-1")
+            file.inputStream().use { s -> while (true) { val n = s.read(buf); if (n < 0) break; md.update(buf, 0, n) } }
+            if (!md.digest().contentEquals(f.fileHash)) { bad++; Log.w(TAG, "hash mismatch: ${f.fileName}") }
+            val now = System.currentTimeMillis()
+            if (now - lastUi > 200) { lastUi = now; set(gen, Phase.Checking, "Checking files…", doneBytes * 100f / total) }
+        }
+        Log.i(TAG, "file check: ${files.size - bad} OK, $bad wrong (manifest ${manifest.manifestGID})")
+        if (bad > 0) { set(gen, Phase.Failed, "$bad files didn't match Steam's list. Press again to repair."); return null }
+        if (!File(dir, "www/index.html").isFile) { set(gen, Phase.Failed, "Steam's files have no www folder at the top. Report this, please."); return null }
+        File(dir, INSTALL_FILE).writeText(JSONObject()
+            .put("gid", manifest.manifestGID.toString()).put("depot", depot).put("bytes", total).put("at", System.currentTimeMillis()).toString())
+        return manifest.manifestGID
+    }
+}

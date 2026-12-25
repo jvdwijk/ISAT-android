@@ -123,6 +123,16 @@ object SteamAccount {
         }, "steam-cloud-check").apply { isDaemon = true }.start()
     }
 
+    /**
+     * Debug builds: one silent session with achievements and an upload-only cloud pass, even when
+     * no save changed (that pass then writes nothing, but every Steam Cloud call runs). For
+     * checking a JavaSteam upgrade over adb (debugDownload's `steamTest`).
+     */
+    internal fun debugSessionCheck(gameDir: String) {
+        if (!BuildConfig.DEBUG || !signedIn) return
+        launch(qr = false, Job(AchievementList.localAchievements(gameDir), java.io.File(gameDir, "save").takeIf { _state.value.cloudOn }, full = false))
+    }
+
     fun setCloudOn(on: Boolean) {
         prefs?.edit()?.putBoolean("cloudOn", on)?.apply()
         update { it.copy(cloudOn = on, cloudNote = null, cloudError = null) }
@@ -310,10 +320,10 @@ object SteamAccount {
                         val session = client.authentication.beginAuthSessionViaQR(AuthSessionDetails().apply {
                             deviceFriendlyName = "Ayn Stars And Time"
                             persistentSession = true
-                        }) ?: error("Steam didn't start a QR login.")
+                        }).get() ?: error("Steam didn't start a QR login.")
                         update { it.copy(step = "Scan this with the Steam app on your phone, then approve.", qrUrl = session.challengeUrl) }
                         session.challengeUrlChanged = IChallengeUrlChanged { s -> s?.challengeUrl?.let { url -> update { it.copy(qrUrl = url) } } }
-                        val res = session.pollingWaitForResultCompat().get()
+                        val res = session.pollingWaitForResult().get()
                         saveLogin(res.accountName, res.refreshToken)
                         login = res.accountName to res.refreshToken
                         update { it.copy(account = res.accountName, step = "Approved. Signing in…", qrUrl = null) }
@@ -420,9 +430,9 @@ object SteamAccount {
         val kv = KeyValue()
         if (r.hasSchema()) runCatching { kv.tryReadAsBinary(ByteArrayInputStream(r.schema.toByteArray())) }
         for (stat in kv["stats"].children) {
-            val statId = stat.name.toIntOrNull() ?: continue
+            val statId = stat.name?.toIntOrNull() ?: continue
             for (bit in stat["bits"].children) {
-                val b = bit.name.toIntOrNull() ?: continue
+                val b = bit.name?.toIntOrNull() ?: continue
                 bit["name"].value?.let { names[statId to b] = it }
             }
         }
