@@ -278,7 +278,13 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
                     }
                     // The other ways in, under the download (not while something is copying).
                     if (!searching && copyProgress == null && !dl.running) {
-                        Text("OR", fontSize = 13.sp, color = Dim, letterSpacing = 2.sp)
+                        // PC text first, GameNative button last: focusing the button scrolls the
+                        // whole card into view, so a d-pad player sees every option.
+                        Text(
+                            "Or copy the game's www folder from a PC (the Steam install: In Stars And Time/www) to " +
+                                "${GameSetup.COPY_TARGET}, then come back here. Or, from GameNative:",
+                            fontSize = 15.sp, color = Dim,
+                        )
                         when (gameNative) {
                             GameNativeCheck.NOT_ASKED -> IsatButton("LOOK IN GAMENATIVE (ROOT)", onClick = {
                                 gameNative = GameNativeCheck.CHECKING
@@ -309,11 +315,6 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
                             })
                             }
                         }
-                        Text(
-                            "Copy the game's www folder from a PC (the Steam install: In Stars And Time/www) to " +
-                                "${GameSetup.COPY_TARGET}, then come back here.",
-                            fontSize = 15.sp, color = Dim,
-                        )
                     }
                     copyError?.let { Text(it, fontSize = 15.sp, color = Bad) }
                 }
