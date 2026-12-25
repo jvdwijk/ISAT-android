@@ -5,6 +5,22 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
 
 ## Unreleased
 
+- **Fast forward**: at x3 / x4 a press no longer counts twice (Start opened and closed the
+  menu; A on a save also answered the overwrite question; a move also picked the first foe).
+  Holding a button repeats after the same real time as at x1.
+- **Touch**: a two-finger tap does nothing (it went back). Touch is always on; its OPTIONS
+  entry is gone, and so is the game's Fullscreen switch (the picture is always full screen).
+- **L / R badges** in menus like Profile can be tapped. The Achievements screen no longer
+  shows them; a tap on its info box shows or hides a hidden achievement.
+- **POCKET**: easier-to-read descriptions; items are used through a card per fighting member
+  with an HP bar; gear is listed by who wears it, then the spare gear.
+- **Bottom screen**: swipe left / right to switch between MAP, PARTY and POCKET.
+- **Battle**: tap a party portrait on the top screen to pick that ally (heals and the like).
+- **Profile**: L / R wrap around (L on the first member goes to the last, and back).
+- **POCKET**: what an item did shows inside the member's card, so nothing moves.
+- **OPTIONS**: our category is now called "Companion".
+- **Touch**: a tap beside a menu goes back when you lift your finger, so a two-finger tap never does.
+
 ## [0.1.35] - 2026-12-23
 
 - **Steam sign-out**: SIGN OUT now also deletes the saved achievement list of that account, so

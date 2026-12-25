@@ -56,8 +56,26 @@ asat.stepFastSpeed = () => {
     ConfigManager.asatFastSpeed = (asat.option("asatFastSpeed") + 1) % asat.FAST_SPEEDS.length;
     try { ConfigManager.save(); } catch (e) {}
 };
+// Key repeat in real time (player, 0.1.36: at x4 Start opened and closed the menu, A on a save
+// also answered the overwrite question, a move in battle also picked the first foe). RPG Maker
+// counts a held button in updates: after keyRepeatWait (24) updates isRepeated() fires again,
+// and menus take OK / cancel on isRepeated. At x4 a normal 0.1 s press is already 24 updates.
+// The wait and interval scale with the speed, so a press repeats after the same real time as
+// at x1; the game itself still runs at the chosen speed.
+asat.repeatBase = null;
+asat.applyRepeat = (speed) => {
+    if (typeof Input === "undefined" || typeof TouchInput === "undefined") return;
+    const b = asat.repeatBase || (asat.repeatBase = {
+        iw: Input.keyRepeatWait, ii: Input.keyRepeatInterval, tw: TouchInput.keyRepeatWait, ti: TouchInput.keyRepeatInterval,
+    });
+    Input.keyRepeatWait = Math.round(b.iw * speed);
+    Input.keyRepeatInterval = Math.max(1, Math.round(b.ii * speed));
+    TouchInput.keyRepeatWait = Math.round(b.tw * speed);
+    TouchInput.keyRepeatInterval = Math.max(1, Math.round(b.ti * speed));
+};
 asat.applySpeed = (toggle) => {
     const speed = toggle > 1 ? asat.fastSpeed() : 1;
+    if (speed !== asat.appliedSpeed) asat.applyRepeat(speed);
     asat.appliedSpeed = speed;
     if (speed !== asat.reportedSpeed) {
         asat.reportedSpeed = speed;
@@ -531,7 +549,8 @@ asat.OPTIONS = [
         help: "Rumble on hits, falls in battle, screen shakes and new achievements." },
     { symbol: "asatDimIdle", name: "Dim When Idle", values: ["OFF", "1 MIN", "5 MIN"], def: 2,
         help: "Bottom screen goes dark after that long without input. Never in battle." },
-    { symbol: "asatTouch", name: "Touch", values: ["OFF", "ON"], def: 1, // player's pick, 2026-12-23
+    // Always ON and not in the menu since 0.1.36 (player): a stored OFF is ignored.
+    { symbol: "asatTouch", name: "Touch", values: ["OFF", "ON"], def: 1, hidden: true,
         help: "Tap menus, choices and text on the top screen. Tap outside a menu to go back." },
 ];
 asat.optionDef = (symbol) => asat.OPTIONS.find((o) => o.symbol === symbol);
@@ -552,8 +571,9 @@ nwcompat.patches.push({
 });
 /** Current value index of one of our options (its default until the config is read). */
 asat.option = (symbol) => {
-    const v = typeof ConfigManager !== "undefined" ? ConfigManager[symbol] : undefined;
     const o = asat.optionDef(symbol);
+    if (o && o.hidden) return o.def;
+    const v = typeof ConfigManager !== "undefined" ? ConfigManager[symbol] : undefined;
     return typeof v === "number" && o && v >= 0 && v < o.values.length ? v : o ? o.def : 0;
 };
 asat.stepOption = (win, symbol, delta, wrap) => {
@@ -615,10 +635,14 @@ nwcompat.patches.push({
         });
         const cats = Yanfly.Param.OptionsCategories;
         const category = {
-            Name: "\\i[7]Thor",
-            HelpDesc: js("<wordwrap>Ayn Stars And Time: the bottom screen and other additions on the Thor."),
-            OptionsList: asat.OPTIONS.map(entry),
+            Name: "\\i[7]Companion", // player, 0.1.37 (was "Thor": one device's name)
+            HelpDesc: js("<wordwrap>Bottom screen, fast forward, rumble and other additions from ISAT-android."),
+            OptionsList: asat.OPTIONS.filter((o) => !o.hidden).map(entry),
         };
+        // The game's Fullscreen switch (General): our picture is always full screen (player, 0.1.36).
+        for (const c of cats) for (const o of c.OptionsList || []) {
+            if (o && o.Symbol === "fullscreen") o.ShowHide = js("show = false;");
+        }
         const controls = cats.findIndex((c) => /Controls/i.test(String(c.Name)));
         cats.splice(controls >= 0 ? controls : cats.length, 0, category);
         for (const o of asat.OPTIONS) {
@@ -789,6 +813,17 @@ asat.foeAt = (enemies, x, y) => {
     });
     return best;
 };
+// Tap a party portrait to pick that ally (player, 0.1.37: heals in battle). The portraits are
+// one Window_BattleStatusUpgrade per fighter (its _actor); the ally list's rows are
+// $gameParty.battleMembers(), so the row is that actor's place there.
+asat.allyAt = (scene, x, y) => {
+    for (const w of scene._windowLayer ? scene._windowLayer.children : []) {
+        if (!w._actor || !w.visible || !w.isOpen || !w.isOpen() || w.constructor.name !== "Window_BattleStatusUpgrade") continue;
+        const p = w.worldTransform.applyInverse(new PIXI.Point(x, y));
+        if (p.x >= 0 && p.y >= 0 && p.x < w.width && p.y < w.height) return $gameParty.battleMembers().indexOf(w._actor);
+    }
+    return -1;
+};
 nwcompat.patches.push({
     stage: "onload",
     target: "common",
@@ -808,6 +843,8 @@ nwcompat.patches.push({
                     const p = asat.activeInput();
                     const i = p && p[0] === "enemy" ? asat.foeAt(p[1]._enemies || [], t.x, t.y) : -1;
                     if (i >= 0) asat.tapRow("enemy", i);
+                    const a = p && p[0] === "actor" ? asat.allyAt(this, t.x, t.y) : -1;
+                    if (a >= 0) asat.tapRow("actor", a);
                 } catch (e) {}
             }
             return update.apply(this, arguments);
@@ -841,6 +878,108 @@ nwcompat.patches.push({
 
         Scene_Map.prototype.processMapTouch = function () {};
         TouchInput.isCancelled = function () { return false; };
+        // Extra fingers do nothing (player, 0.1.36: a two-finger tap went back). RPG Maker turns a
+        // second finger into a cancel at that finger's spot, which also moved TouchInput.x / y
+        // there, so the first finger's tap counted beside the menu = back. Now a second finger
+        // drops the first one's tap if it hasn't been used yet, and nothing counts until all
+        // fingers are up again.
+        let multi = false;
+        const touchStart = TouchInput._onTouchStart;
+        TouchInput._onTouchStart = function (event) {
+            if (event.touches && event.touches.length >= 2) {
+                multi = true;
+                this._asatMulti = true; // this touch was a multi-finger one (the save list's tap-on-release reads it)
+                this._events.triggered = false;
+                event.preventDefault();
+                return;
+            }
+            if (multi) return;
+            this._asatMulti = false;
+            return touchStart.apply(this, arguments);
+        };
+        const touchEnd = TouchInput._onTouchEnd;
+        TouchInput._onTouchEnd = function (event) {
+            if (multi) {
+                if (!event.touches || event.touches.length === 0) { multi = false; this._screenPressed = false; }
+                return;
+            }
+            return touchEnd.apply(this, arguments);
+        };
+        const touchCancel = TouchInput._onTouchCancel;
+        TouchInput._onTouchCancel = function () {
+            multi = false;
+            return touchCancel.apply(this, arguments);
+        };
+        const touchMove = TouchInput._onTouchMove;
+        TouchInput._onTouchMove = function () {
+            if (multi) return;
+            return touchMove.apply(this, arguments);
+        };
+        TouchInput._onCancel = function () {};
+
+        // ISAT's L / R badges (master2015hp_InStarTimeSnippet's Sprite_helpLR, in the top corners
+        // of Profile, gear and other menus with more than one member) take taps (player, 0.1.36):
+        // a tap = that button, so the game does what L / R do there. Runs before the scene's
+        // windows see the tap, so it doesn't also count as "beside the menu = back".
+        // "Beside the menu = back" waits for the finger to lift (0.1.37): two fingers rarely land
+        // in the same frame, so the first one's tap had already counted as back by the time the
+        // second arrived. A second finger before the lift cancels it.
+        // Checked in TouchInput.update (every frame, every scene): MOG's pause menu never runs
+        // Scene_Base.update (0.1.37 test).
+        let pendingBack = null;
+        asat.backOnRelease = (w) => { pendingBack = w; };
+        const touchUpdate = TouchInput.update;
+        TouchInput.update = function () {
+            const r = touchUpdate.apply(this, arguments);
+            if (pendingBack) {
+                if (this._asatMulti || !on()) pendingBack = null;
+                else if (!this.isPressed()) {
+                    const w = pendingBack;
+                    pendingBack = null;
+                    if (w.active && w.isOpen() && w.isCancelEnabled()) w.processCancel();
+                }
+            }
+            return r;
+        };
+        const sceneUpdate = Scene_Base.prototype.update;
+        Scene_Base.prototype.update = function () {
+            if (on() && TouchInput.isTriggered()) {
+                for (const [s, key] of [[this._lrSpriteLeft, "pageup"], [this._lrSpriteRight, "pagedown"]]) {
+                    if (!s || !s.worldVisible || !s.bitmap || !s.bitmap.isReady()) continue;
+                    const p = s.worldTransform.applyInverse(new PIXI.Point(TouchInput.x, TouchInput.y));
+                    const w = s._frame.width || 32, h = s._frame.height || 32, pad = 20;
+                    if (p.x >= -w * s.anchor.x - pad && p.x < w * (1 - s.anchor.x) + pad &&
+                        p.y >= -h * s.anchor.y - pad && p.y < h * (1 - s.anchor.y) + pad) {
+                        TouchInput._triggered = false;
+                        Input._latestButton = key;
+                        Input._pressedTime = 0;
+                        break;
+                    }
+                }
+            }
+            return sceneUpdate.apply(this, arguments);
+        };
+
+        // Profile (YEP_CommonEventMenu, one member per row, one row shown): L / R are page up /
+        // down, which stopped at the first and last member. They wrap now (player, 0.1.37: L on
+        // Siffrin goes to Bonnie, R on Bonnie to Siffrin). Only for menus that show one row.
+        if (window.Window_CommonEventMenu) {
+            const P = Window_CommonEventMenu.prototype;
+            const pageUp = P.cursorPageup, pageDown = P.cursorPagedown;
+            const wrapTo = (w, row) => {
+                const col = w.index() % w.maxCols();
+                w.setTopRow(row);
+                w.select(Math.min(row * w.maxCols() + col, w.maxItems() - 1));
+            };
+            P.cursorPageup = function () {
+                if (this.maxPageRows() === 1 && this.maxRows() > 1 && this.topRow() === 0) return wrapTo(this, this.maxRows() - 1);
+                return pageUp.apply(this, arguments);
+            };
+            P.cursorPagedown = function () {
+                if (this.maxPageRows() === 1 && this.maxRows() > 1 && this.topRow() >= this.maxRows() - 1) return wrapTo(this, 0);
+                return pageDown.apply(this, arguments);
+            };
+        }
 
         const shown = (w) => {
             for (let o = w; o; o = o.parent) if (!o.visible || o.alpha <= 0) return false;
@@ -890,7 +1029,7 @@ nwcompat.patches.push({
                     else this.playBuzzerSound();
                     return;
                 }
-                this.processCancel();
+                asat.backOnRelease(this);
                 return;
             }
             return processTouch.apply(this, arguments);
@@ -1026,7 +1165,7 @@ nwcompat.patches.push({
                     return;
                 }
                 this._asatGesture = null;
-                if (!g.dragged && g.row >= 0) {
+                if (!g.dragged && g.row >= 0 && !TouchInput._asatMulti) {
                     if (g.row === this.index()) {
                         if (this.isCurrentItemEnabled()) this.processOk(); else this.playBuzzerSound();
                     } else {
@@ -1065,7 +1204,7 @@ nwcompat.patches.push({
                 : (this._commands || []);
             if (list.some((sp) => this.isOnSprite(sp))) return check.apply(this, arguments);
             const w = this._statusWindow && this._statusWindow.active ? this._statusWindow : this._commandWindow;
-            if (w && w.active && w.isCancelEnabled()) w.processCancel();
+            if (w && w.active && w.isCancelEnabled()) asat.backOnRelease(w);
         };
     },
 });
@@ -1315,7 +1454,9 @@ asat.pockets = () => {
                 id: it.id,
                 name: asat.clean(it.name),
                 count: $gameParty.numItems(it),
-                worn: (($gameParty.members().find((a) => a.equips().includes(it))) || { name: () => "" }).name(),
+                // Everyone wearing it, in party order (0.1.36: POCKET's gear lists by person).
+                wornBy: $gameParty.members().filter((a) => a.equips().includes(it)).map((a) => a.actorId()),
+                worn: $gameParty.members().filter((a) => a.equips().includes(it)).map((a) => a.name()).join(", "),
                 icon: it.iconIndex || 0,
                 text: asat.descText(it.description),
                 // use = what the game's menu would do with it here: "use" (from POCKET),
@@ -1940,6 +2081,26 @@ nwcompat.patches.push({
             }
             return Window_Selectable.prototype.onTouch.apply(this, arguments);
         };
+        // A tap on the info box below (player, 0.1.36: it went back like a tap beside the
+        // menu): shows / hides a hidden achievement, like X; else it does nothing.
+        Window_AsatAchGrid.prototype.processTouch = function () {
+            const info = this._helpWindow;
+            if (info && this.isOpenAndActive() && asat.touchOn && asat.touchOn() && TouchInput.isTriggered()) {
+                const p = info.worldTransform.applyInverse(new PIXI.Point(TouchInput.x, TouchInput.y));
+                if (p.x >= 0 && p.y >= 0 && p.x < info.width && p.y < info.height) {
+                    TouchInput._triggered = false;
+                    const a = this.item();
+                    if (a && a.hidden && !asat.achUnlocked(a)) {
+                        this.revealed[a.id] = !this.revealed[a.id];
+                        SoundManager.playCursor();
+                        this.redrawItem(this.index());
+                        this.updateHelp();
+                    }
+                    return;
+                }
+            }
+            return Window_Selectable.prototype.processTouch.apply(this, arguments);
+        };
         Window_AsatAchGrid.prototype.updateHelp = function () {
             if (this._helpWindow) this._helpWindow.setItem(this.item(), this.revealed);
         };
@@ -1970,7 +2131,7 @@ nwcompat.patches.push({
             this.contents.fontSize = this.standardFontSize();
             this.drawText(v.secret ? "Hidden achievement" : a.name, tx, 0, w - sw - 12);
             this.contents.fontSize = 22;
-            const text = v.secret ? "Press X (or tap it again) to show its name and description." : a.desc;
+            const text = v.secret ? "Press X or tap here to show its name and description." : a.desc;
             const words = String(text || "").split(/\s+/);
             const lines = [];
             let line = "";
@@ -1979,7 +2140,7 @@ nwcompat.patches.push({
                 if (this.textWidth(t) > w && line) { lines.push(line); line = word; } else line = t;
             }
             if (line) lines.push(line);
-            if (!v.secret && a.hidden && !v.on) lines.push("(Hidden: X hides it again.)");
+            if (!v.secret && a.hidden && !v.on) lines.push("(Hidden: X or a tap here hides it again.)");
             lines.slice(0, 3).forEach((l, i) => this.drawText(l, tx, 40 + i * 28, w));
             this.contents.fontSize = this.standardFontSize();
         };
@@ -2014,6 +2175,9 @@ nwcompat.patches.push({
             this.addWindow(grid);
             this.addWindow(info);
         };
+        // No L / R badges here (player, 0.1.36: they did nothing). ISAT's snippet plugin adds them
+        // to every scene it doesn't list (Scene_Base.start → createLRSprite).
+        Scene_AsatAchievements.prototype.createLRSprite = function () {};
         Scene_AsatAchievements.prototype.start = function () {
             Scene_Base.prototype.start.call(this);
             this.startFadeIn(this.fadeSpeed(), false);

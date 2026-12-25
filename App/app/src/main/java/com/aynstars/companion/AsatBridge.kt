@@ -91,11 +91,11 @@ data class PocketCat(val label: String, val items: List<PocketItem>)
 /**
  * [kind] i / w / a. [use]: "use" (from POCKET), "menu" (only from the game's own Pockets: it
  * starts a game event), "battle" (battle only), "" (not used). [all] = works on the whole party.
- * [worn] = who wears it (gear the game's Pockets lists too), else "".
+ * [worn] = who wears it (gear the game's Pockets lists too), else ""; [wornBy] = their actor ids.
  */
 data class PocketItem(
     val kind: String, val id: Int, val name: String, val count: Int, val icon: Int, val text: String,
-    val use: String, val all: Boolean, val worn: String = "",
+    val use: String, val all: Boolean, val worn: String = "", val wornBy: List<Int> = emptyList(),
 )
 
 /** What an item used from POCKET did: [results] = member name to HP gained. [seq] counts uses. */
@@ -153,7 +153,8 @@ class AsatBridge(
         _pockets.value = a.objects().map { c ->
             PocketCat(c.optString("label"), c.optJSONArray("items").objects().map {
                 PocketItem(it.optString("kind"), it.optInt("id"), it.optString("name"), it.optInt("count"),
-                    it.optInt("icon"), it.optString("text"), it.optString("use"), it.optBoolean("all"), it.optString("worn"))
+                    it.optInt("icon"), it.optString("text"), it.optString("use"), it.optBoolean("all"), it.optString("worn"),
+                    it.optJSONArray("wornBy").ints())
             })
         }
     }

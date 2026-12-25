@@ -17,6 +17,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -179,7 +180,23 @@ private fun CompanionScreen(
                     tapRow = { kind, i -> run("asat.tapRow(${JSONObject.quote(kind)}, $i)") },
                     back = { run("asat.tapBack()") },
                 ) else QuietScreen()
-                Context.EXPLORE -> Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // Swipe left / right = next / previous tab (player, 0.1.36). The map's own drag
+                // takes the swipe first (it consumes it), so on MAP a drag still moves the map;
+                // a swipe on the tab row switches there too.
+                Context.EXPLORE -> Column(
+                    Modifier.fillMaxSize().pointerInput(Unit) {
+                        var drag = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { drag = 0f },
+                            onDragEnd = {
+                                val step = when { drag < -120f -> 1; drag > 120f -> -1; else -> 0 }
+                                if (step != 0) tab = Tab.entries[(tab.ordinal + step).coerceIn(0, Tab.entries.lastIndex)]
+                            },
+                            onHorizontalDrag = { change, d -> change.consume(); drag += d },
+                        )
+                    }.padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         for (t in Tab.entries) {
                             val on = t == tab
