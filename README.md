@@ -66,8 +66,8 @@ On first start, give the app **All files access**, then bring the game:
   is checked, and later game updates show up on the start screen.
 - **From a PC:** copy the game's `www` folder (in the Steam folder `In Stars And Time`) to
   `Internal storage/InStarsAndTime/www`. The app finds it by itself.
-- **From GameNative (root):** if you installed the game in GameNative, the app can copy it
-  across for you.
+- **From GameNative (root):** if you installed the game in GameNative, tap LOOK IN GAMENATIVE
+  on the setup screen and the app can copy it across for you. Root is only asked for then.
 
 Then press **PLAY**.
 

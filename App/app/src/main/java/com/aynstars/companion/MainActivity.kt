@@ -171,12 +171,14 @@ internal fun debugDownload(ctx: android.content.Context, i: Intent) {
 
 private enum class Page { READY, STEAM, MODS }
 
+private enum class GameNativeCheck { NOT_ASKED, CHECKING, NO_ROOT, NOT_FOUND, FOUND }
+
 /**
  * Checks everything by itself and offers one action per missing piece:
  *  1. Storage access (a system switch, no root).
- *  2. The game's www: found in shared storage; if not, with root and the game in GameNative →
- *     "Copy from GameNative"; otherwise where to put it.
- * Root is only asked for when the game isn't found, so a finished setup never prompts for it.
+ *  2. The game's www: found in shared storage; if not, download from Steam, or LOOK IN
+ *     GAMENATIVE → "Copy from GameNative", or copy it from a PC.
+ * Root is only asked for when the player taps LOOK IN GAMENATIVE, never by itself.
  * Once both are fine: the ready screen (Launcher.kt).
  */
 @Composable
@@ -190,7 +192,9 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
     var gameDir by remember { mutableStateOf(prefs.gameDir ?: GameSetup.COPY_TARGET) }
     var refresh by remember { mutableIntStateOf(0) }
     var searching by remember { mutableStateOf(false) }
-    var gameNative by remember { mutableStateOf(false) }
+    // GameNative needs root; asked only when the player taps LOOK IN GAMENATIVE, so a fresh
+    // install doesn't pop up a root prompt by itself.
+    var gameNative by remember { mutableStateOf(GameNativeCheck.NOT_ASKED) }
     var copyProgress by remember { mutableStateOf<Float?>(null) }
     var copyError by remember { mutableStateOf<String?>(null) }
     var page by remember { mutableStateOf(Page.READY) }
@@ -228,8 +232,6 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
         if (found != null) {
             gameDir = found
             prefs.gameDir = found
-        } else {
-            gameNative = withContext(Dispatchers.IO) { GameSetup.hasRoot() && GameSetup.gameNativeHasGame() }
         }
     }
 
@@ -277,7 +279,23 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
                     // The other ways in, under the download (not while something is copying).
                     if (!searching && copyProgress == null && !dl.running) {
                         Text("OR", fontSize = 13.sp, color = Dim, letterSpacing = 2.sp)
-                        if (gameNative) {
+                        when (gameNative) {
+                            GameNativeCheck.NOT_ASKED -> IsatButton("LOOK IN GAMENATIVE (ROOT)", onClick = {
+                                gameNative = GameNativeCheck.CHECKING
+                                scope.launch {
+                                    gameNative = withContext(Dispatchers.IO) {
+                                        when {
+                                            !GameSetup.hasRoot() -> GameNativeCheck.NO_ROOT
+                                            GameSetup.gameNativeHasGame() -> GameNativeCheck.FOUND
+                                            else -> GameNativeCheck.NOT_FOUND
+                                        }
+                                    }
+                                }
+                            })
+                            GameNativeCheck.CHECKING -> Text("Asking for root to look in GameNative…", fontSize = 15.sp, color = Dim)
+                            GameNativeCheck.NO_ROOT -> Text("No root access, so GameNative can't be read.", fontSize = 15.sp, color = Dim)
+                            GameNativeCheck.NOT_FOUND -> Text("In Stars and Time isn't installed in GameNative.", fontSize = 15.sp, color = Dim)
+                            GameNativeCheck.FOUND -> {
                             Text("Found In Stars and Time in GameNative. Copy its game files (about 215 MB) to ${GameSetup.COPY_TARGET}?", fontSize = 15.sp, color = Dim)
                             IsatButton("COPY FROM GAMENATIVE", onClick = {
                                 copyError = null
@@ -289,6 +307,7 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
                                     if (err == null) { gameDir = GameSetup.COPY_TARGET; refresh++ }
                                 }
                             })
+                            }
                         }
                         Text(
                             "Copy the game's www folder from a PC (the Steam install: In Stars And Time/www) to " +

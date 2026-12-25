@@ -14,6 +14,8 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
   UPDATE THE GAME FROM STEAM. A copy you made by hand can be checked once on STEAM & SAVES →
   GAME FILES → CHECK WITH STEAM: it repairs or updates the files in place, and from then on the
   app sees updates. Saves and mods are never touched.
+- **No surprise root prompt on a fresh install.** The setup screen used to ask for root by itself
+  when the game wasn't found. It now asks only when you tap LOOK IN GAMENATIVE.
 - **Battle**: tapping a party portrait to pick an ally works again after choosing the move on
   the bottom screen (it did nothing then).
 
