@@ -1,5 +1,7 @@
 # ISAT-android
 
+[![Tests](https://github.com/jvdwijk/ISAT-android/actions/workflows/tests.yml/badge.svg)](https://github.com/jvdwijk/ISAT-android/actions/workflows/tests.yml)
+
 Play **In Stars and Time** on a dual-screen Android handheld, with a companion on the second
 screen. Built for, and tested on, the **AYN Thor**.
 
@@ -126,6 +128,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Your own build is signed with your own debug key, so the in-app updater won't install the
 official releases over it. Uninstall first to switch.
+
+Tests for the page scripts (`asat.js`, `asat-mods.js`) need Node 20 or newer and nothing else:
+`node --test test/*.test.js` from the repo root.
 
 ## Troubleshooting
 - **The app doesn't find the game.** The folder must contain `index.html` and

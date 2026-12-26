@@ -1,0 +1,36 @@
+# Runs the page-script tests (test/*.test.js) on every push and pull request that touches our
+# page scripts, their tests or this file.
+name: Tests
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "App/app/src/main/assets/**"
+      - "test/**"
+      - ".github/workflows/tests.yml"
+  pull_request:
+    paths:
+      - "App/app/src/main/assets/**"
+      - "test/**"
+      - ".github/workflows/tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 20 is the oldest version the README promises; 24 and 26 are current.
+        node: [20, 24, 26]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node --test test/*.test.js
