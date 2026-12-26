@@ -1,4 +1,4 @@
-// A stand-in for the bits of RPG Maker the touch patches use (asat.js: asat-touch,
+// A stand-in for the bits of RPG Maker the touch patches use (asat-parts: asat-touch,
 // asat-tap-foes, asat-touch-options, asat-touch-files, asat-touch-menu): TouchInput with a
 // frame loop, selectable windows with a place on screen, scenes. Fingers go down, move and lift
 // with press() / move() / release(); frame() runs one game frame the way RPG Maker orders it

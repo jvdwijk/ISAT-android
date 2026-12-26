@@ -1,4 +1,4 @@
-// Backlog capture (asat.js 3d, patch asat-backlog): lines are recorded as the message window
+// Backlog capture (asat-parts 3d, patch asat-backlog): lines are recorded as the message window
 // draws them, with the name box speaker, the portrait, chosen answers, and a conversation id;
 // cleared on load / new game. A stand-in message window draws text character by character the
 // way RPG Maker does. Made-up people and lines only.

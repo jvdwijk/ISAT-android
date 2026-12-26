@@ -22,7 +22,7 @@ import java.io.FileInputStream
  * Omori Dual Space.
  *
  * Requests to http://game/<path> are answered from APK assets first (our index.html,
- * nwcompat, asat.js, asat-mods.js), then from an ON mod (Mods.kt), otherwise from the game folder.
+ * nwcompat, asat-parts, asat-mods.js), then from an ON mod (Mods.kt), otherwise from the game folder.
  */
 @SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
 class GameWebView(
@@ -90,7 +90,7 @@ class GameWebView(
                 return null
             }
 
-            // Achievement icons (asat.js 4a): Steam's images, cached in app storage, same origin.
+            // Achievement icons (asat-parts 4a): Steam's images, cached in app storage, same origin.
             if (path.startsWith("asat-ach/")) {
                 val f = AchievementList.icon(path.removePrefix("asat-ach/")) ?: return null
                 return WebResourceResponse("image/jpeg", null, FileInputStream(f))

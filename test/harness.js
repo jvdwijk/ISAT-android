@@ -1,4 +1,4 @@
-// Loads our page scripts (App/app/src/main/assets/asat.js, asat-mods.js) into a fresh Node vm
+// Loads our page scripts (App/app/src/main/assets/asat-parts/, asat-mods.js) into a fresh Node vm
 // context with just enough of a browser for the top level to run. The game itself (RPG Maker,
 // ISAT's plugins) is not loaded: tests stub the few globals a helper reads.
 // Same pattern as Omori Dual Space's test/harness.js.
@@ -15,6 +15,11 @@ const ASSETS = path.join(__dirname, "..", "App", "app", "src", "main", "assets")
 function scriptOrder() {
     const html = fs.readFileSync(path.join(ASSETS, "index.html"), "utf8");
     return [...html.matchAll(/<script[^>]*src="([^"]+)"/g)].map((m) => m[1]);
+}
+
+/** Our patch files (asat-parts/NN-name.js), in the order index.html loads them. */
+function partFiles() {
+    return scriptOrder().filter((f) => f.startsWith("asat-parts/"));
 }
 
 /** A DOM element stand-in: accepts anything the top level does to one. */
@@ -70,7 +75,7 @@ function context(globals = {}) {
         innerWidth: 1920,
         innerHeight: 1080,
         nwcompat: { patches: [] },
-        // nwcompat's greenworks shim, reached through its require(); asat.js fills in the gaps.
+        // nwcompat's greenworks shim, reached through its require(); 03-steam-shim.js fills in the gaps.
         greenworks: { activateAchievement() {} },
         require: (name) => {
             if (name === "./greenworks") return ctx.greenworks;
@@ -90,12 +95,12 @@ function run(ctx, name) {
 }
 
 /**
- * Runs asat.js in a fresh context and returns it. `globals` are set first (stubs for game
+ * Runs our patch parts (in index.html's order) in a fresh context and returns it. `globals` are set first (stubs for game
  * objects such as $gameMap); the page's `asat` object is `ctx.asat`.
  */
 function load(globals = {}) {
     const ctx = context(globals);
-    run(ctx, "asat.js");
+    for (const f of partFiles()) run(ctx, f);
     return ctx;
 }
 
@@ -166,4 +171,4 @@ function plain(x) {
     return JSON.parse(JSON.stringify(x));
 }
 
-module.exports = { ASSETS, scriptOrder, load, loadMods, set, gameMap, openRows, patch, plain };
+module.exports = { ASSETS, scriptOrder, partFiles, load, loadMods, set, gameMap, openRows, patch, plain };

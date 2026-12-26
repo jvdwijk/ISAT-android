@@ -13,7 +13,7 @@ For what the app does and how to install it, see the [README](../README.md).
 │     ├ player's ISAT www/     │ ────────▶ │  BATTLE / MAP / PARTY /      │
 │     ├ mods/<name>/www/ (opt) │           │  POCKET / DIALOGUE / QUIET   │
 │     ├ nwcompat (NW.js shim)  │ ◀──────── │                              │
-│     └ asat.js (our patches)  │  actions  │                              │
+│     └ asat-parts/ (patches)  │  actions  │                              │
 └──────────────────────────────┘           └──────────────────────────────┘
         ▲ ThorPad (controller)
 ```
@@ -24,7 +24,7 @@ no NW.js, so:
 1. The app runs the player's own `www/` folder in an Android WebView.
 2. [nwcompat](https://github.com/fifomori/nwcompat) (MIT, a plain copy in `vendor/nwcompat`)
    stands in for Node's `fs`, `path` and the rest that the game expects.
-3. Our own patches, in `App/app/src/main/assets/asat.js`, change the game: speed, scaling,
+3. Our own patches, in `App/app/src/main/assets/asat-parts/`, change the game: speed, scaling,
    touch, side bars, extra options. They also read the game's state and send it to the app.
 4. The bottom screen is a native Android `Presentation`, drawn with Compose. It never draws
    inside the game. It only shows what the page sent.
@@ -39,13 +39,13 @@ variable or switch names, no foes the party hasn't met.
 `GameWebView.kt` serves everything from a made-up host, `http://game/<path>`:
 
 - Our own files come from the APK assets first: `index.html`, nwcompat's `bundle.js`,
-  `asat.js` and `asat-mods.js`.
+  the files in `asat-parts/`, and `asat-mods.js`.
 - With a mod on, a path is looked up in `mods/<name>/www/<path>` first, then in the game.
 - Everything else comes from the player's game folder. Writes (saves, config) always go to
   the game folder.
 
 `assets/index.html` is our copy of the game's page with two additions: nwcompat's scripts and
-`asat.js` load before the game's scripts, and `asat-mods.js` loads between the game's
+our patch parts load before the game's scripts, and `asat-mods.js` loads between the game's
 `plugins.js` and `main.js`. That last one adds the plugins of the mods that are on, which a
 mod's own `main.js` would normally do (that file needs an NW.js call nwcompat doesn't have).
 
@@ -76,10 +76,12 @@ The page sees three JavaScript interfaces (`addJavascriptInterface` in `GameWebV
 them, so the bottom screen updates by itself. Actions go the other way: a button on the
 bottom screen runs a small script in the page, such as `asat.useItem(id, actor)`.
 
-## The patch file
+## The patch files
 
-`assets/asat.js` (~2.1k lines, 25 patches) is one file in numbered sections. Shared helpers
-hang off one global object, `asat` (`asat.option(...)`, `asat.canChangeGear()`,
+`assets/asat-parts/` holds 18 files, `01-input.js` to `18-60fps.js` (~2.3k lines, 25 patches in
+all), same pattern as Omori Dual Space's `omorids/`. `index.html` loads them in their number
+order, which is also the order the patches run in. The section numbers in comments (1e, 3b2, …)
+are the same as before the split. Shared helpers hang off one global object, `asat` (`asat.option(...)`, `asat.canChangeGear()`,
 `asat.pockets()`, …), so sections can use each other's answers.
 
 | Area | Patches | What they do |
@@ -134,7 +136,7 @@ client on the device) off.
 
 **Automated:** `node --test test/*.test.js` (Node 20+, no packages), also run by GitHub
 Actions on every push that touches `App/app/src/main/assets/` or `test/`. `test/harness.js`
-runs `asat.js` (or `asat-mods.js`) in a Node `vm` context with a minimal browser stand-in; the
+runs the patch parts (in `index.html`'s order) or `asat-mods.js` in a Node `vm` context with a minimal browser stand-in; the
 game itself isn't loaded, so each test stubs the few RPG Maker objects a helper reads
 (`$gameMap`, `BattleManager`, …). Covered: the patch list and its order, the script order in
 `index.html`, the greenworks shim, options, fast forward and key repeat, rumble, auto text timing, text cleaning,
@@ -142,7 +144,7 @@ the fog-of-war map and markers, the battle timeline, command rows and taps, the 
 look-ahead, story scenes, the POCKET lists and using an item from them, the PARTY card and changing gear, the 250 ms state push to the app, the mod loader, and touch (taps, swipes and back in menus, battle targets, OPTIONS, the save list and the pause menu; `test/touchworld.js` is the stand-in for RPG Maker's windows and TouchInput). Tests use made-up data only, never the game's
 (no spoilers).
 
-**Kotlin:** `./gradlew testDebugUnitTest` in `App/` (JUnit 4, local JVM, no device). `AsatBridgeTest` feeds `AsatBridge` the JSON shapes `asat.js` sends and checks the app state (defaults, clamps, broken JSON ignored); `LogicTest` covers `Updater.newer`, the Steam depot choice (`GameDownload.depotsFrom` / `pickDepot`), mod zip paths and names, the hand-written protobuf in `SaveCloud`, and `GameSetup.isGameDir`. Not in CI yet: the build needs the Android SDK and the nwcompat bundle.
+**Kotlin:** `./gradlew testDebugUnitTest` in `App/` (JUnit 4, local JVM, no device). `AsatBridgeTest` feeds `AsatBridge` the JSON shapes the page sends and checks the app state (defaults, clamps, broken JSON ignored); `LogicTest` covers `Updater.newer`, the Steam depot choice (`GameDownload.depotsFrom` / `pickDepot`), mod zip paths and names, the hand-written protobuf in `SaveCloud`, and `GameSetup.isGameDir`. Not in CI yet: the build needs the Android SDK and the nwcompat bundle.
 
 The speed, scale, sidebars, keep-frame and 60fps patches, and everything that needs the WebView, Steam or the screens, are still checked by hand:
 

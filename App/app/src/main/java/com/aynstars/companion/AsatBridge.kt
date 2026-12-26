@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Raw game state pushed by asat.js (section 2/3). The app decides what to show. */
+/** Raw game state pushed by asat-parts (section 2/3). The app decides what to show. */
 data class GameState(
     val scene: String? = null,
     val inBattle: Boolean = false,
@@ -22,17 +22,17 @@ data class GameState(
     /** Gear can change now (on the map, nothing running). */
     val canGear: Boolean = false,
     val preview: Preview? = null,
-    /** A scene the game plays by itself (asat.js 3c): the companion goes quiet. */
+    /** A scene the game plays by itself (asat-parts 3c): the companion goes quiet. */
     val story: Boolean = false,
-    /** Our options from the game's OPTIONS menu (asat.js 1e). */
+    /** Our options from the game's OPTIONS menu (asat-parts 1e). */
     val opts: Opts = Opts(),
     /** Map markers on seen tiles: x, y, kind (save | talk). */
     val marks: List<Marker> = emptyList(),
-    /** Dim When Idle (asat.js 1e): minutes without activity before the 2nd screen dims (0 = off). */
+    /** Dim When Idle (asat-parts 1e): minutes without activity before the 2nd screen dims (0 = off). */
     val dimIdle: Int = 0,
     /** When the player last pressed anything in the game (ms, 10 s steps). */
     val activeAt: Long = 0,
-    /** An achievement just unlocked (asat.js 4a), sent for 8 s. */
+    /** An achievement just unlocked (asat-parts 4a), sent for 8 s. */
     val achUnlock: AchUnlock? = null,
     /** Pushes received (debug). */
     val updates: Long = 0,
@@ -49,7 +49,7 @@ data class Marker(val x: Int, val y: Int, val kind: String)
 /** A fresh unlock for the 2nd screen's card. [steam]: 0 going to Steam, 1 already on Steam, 2 not signed in. */
 data class AchUnlock(val seq: Int, val name: String, val desc: String, val icon: String, val steam: Int)
 
-/** One line of dialogue the player has read (asat.js 3d). [conv] changes with each conversation. */
+/** One line of dialogue the player has read (asat-parts 3d). [conv] changes with each conversation. */
 /** [icon]: IconSet index the game drew in the name box (`\i[n]`), 0 = none. */
 data class Line(val id: Int, val conv: String, val speaker: String, val face: String, val text: String, val choice: Boolean = false, val icon: Int = 0, val self: Boolean = false)
 
@@ -85,7 +85,7 @@ data class Slot(val slot: Int, val label: String, val item: Gear?, val options: 
 data class Gear(val kind: String, val id: Int, val name: String, val icon: Int, val text: String)
 data class Preview(val actorId: Int, val slot: Int, val kind: String, val id: Int, val params: List<Int>)
 
-/** POCKET tab (asat.js 3b2): one of the game's Pockets categories, with its label and order. */
+/** POCKET tab (asat-parts 3b2): one of the game's Pockets categories, with its label and order. */
 data class PocketCat(val label: String, val items: List<PocketItem>)
 
 /**
@@ -116,7 +116,7 @@ class AsatBridge(
     @JavascriptInterface
     fun achievements(): String = AchievementList.json(gameDir)
 
-    /** A change in the page's size or scale (asat.js "asat-view-log"), for [ViewLog]. */
+    /** A change in the page's size or scale (asat-parts "asat-view-log"), for [ViewLog]. */
     @JavascriptInterface
     fun viewLog(line: String) = ViewLog.add("js", line)
 
@@ -124,7 +124,7 @@ class AsatBridge(
     @JavascriptInterface
     fun achievementUnlocked() = onUnlock()
 
-    /** One rumble pulse (asat.js 3f): length in ms, strength 1–255. */
+    /** One rumble pulse (asat-parts 3f): length in ms, strength 1–255. */
     @JavascriptInterface
     fun rumble(ms: Int, amplitude: Int) = onRumble(ms.coerceIn(20, 1000), amplitude.coerceIn(1, 255))
 
@@ -146,7 +146,7 @@ class AsatBridge(
     private val _used = MutableStateFlow<PocketUse?>(null)
     val used: StateFlow<PocketUse?> = _used
 
-    /** The bag changed (asat.js 3b2): the game's Pockets categories with what's in them. */
+    /** The bag changed (asat-parts 3b2): the game's Pockets categories with what's in them. */
     @JavascriptInterface
     fun pushPockets(json: String) {
         val a = try { JSONArray(json) } catch (e: Exception) { return }

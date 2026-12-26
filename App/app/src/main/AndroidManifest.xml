@@ -5,7 +5,7 @@
     <!-- WebView refuses http:// page loads without it, even though every request is
          answered locally by GameWebView.shouldInterceptRequest. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Rumble on the Thor's motor (asat.js 3f). -->
+    <!-- Rumble on the Thor's motor (asat-parts 3f). -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- In-app updater (Updater.kt): hands a downloaded GitHub release to Android's installer;
          the player still confirms Android's own dialog. -->

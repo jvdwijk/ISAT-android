@@ -1,4 +1,4 @@
-// POCKET tab (asat.js 3b2): the game's Pockets categories and lists, rebuilt from the game's own
+// POCKET tab (asat-parts 3b2): the game's Pockets categories and lists, rebuilt from the game's own
 // window code; using an item from the bottom screen the way the game's menu does.
 // A tiny stand-in game: made-up items and people, never the game's own data.
 "use strict";

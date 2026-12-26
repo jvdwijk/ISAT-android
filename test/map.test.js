@@ -1,4 +1,4 @@
-// The map with fog of war (asat.js 3a): seen tiles kept in the save, the auto-reveal, what goes
+// The map with fog of war (asat-parts 3a): seen tiles kept in the save, the auto-reveal, what goes
 // to the app, and the save / talk markers.
 "use strict";
 const test = require("node:test");

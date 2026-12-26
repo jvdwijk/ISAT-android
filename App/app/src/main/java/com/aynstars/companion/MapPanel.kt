@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
 /**
- * Map with fog of war (feature 4): only tiles the player has been near (asat.js 3a sends
+ * Map with fog of war (feature 4): only tiles the player has been near (asat-parts 3a sends
  * nothing else). Floor is grey, a white line marks where floor meets wall, the player is a star.
  * The whole map is fitted to the panel; a map too big for that (tiles under 6 dp) follows the
  * player instead. Pinch to zoom in (follows the player), double-tap to fit again.

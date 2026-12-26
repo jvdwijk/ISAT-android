@@ -128,7 +128,7 @@ class GameActivity : ComponentActivity() {
         }
         view.start()
 
-        // Clock & Battery option (asat.js 1e).
+        // Clock & Battery option (asat-parts 1e).
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 asat.state.collect { s -> clock?.visibility = if (s.opts.clock && !wide) View.VISIBLE else View.GONE }
@@ -199,7 +199,7 @@ class GameActivity : ComponentActivity() {
         val myDisplay = display?.displayId
         val target = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
             .firstOrNull { it.displayId != myDisplay } ?: return
-        // Taps on the 2nd screen call into asat.js on the game page (main thread, like the game).
+        // Taps on the 2nd screen call into asat-parts on the game page (main thread, like the game).
         val run: (String) -> Unit = { js -> webView?.evaluateJavascript("window.asat && $js", null) }
         companion = CompanionPresentation(this, target, asat.state, asat.map, asat.backlog, asat.pockets, asat.used, backlogOpen, run).also { it.show() }
     }
@@ -229,7 +229,7 @@ class GameActivity : ComponentActivity() {
         view.text = if (pct >= 0) "$time\n$pct%" + (if (charging) " +" else "") else time
     }
 
-    // ── Rumble (asat.js 3f) ───────────────────────────────────────────────
+    // ── Rumble (asat-parts 3f) ───────────────────────────────────────────────
     // The Thor's motor is Android's default vibrator (amplitude control; Omori Dual Space
     // finding). Game usage, so the system's media vibration intensity applies.
     private val vibrator by lazy {

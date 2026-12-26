@@ -1,4 +1,4 @@
-// TOUCH on the top screen (asat.js, patch asat-touch): menus, back by tapping beside a menu,
+// TOUCH on the top screen (asat-parts, patch asat-touch): menus, back by tapping beside a menu,
 // other panels, two fingers, swipes in Profile, the L / R badges, short last rows, text.
 "use strict";
 const test = require("node:test");

@@ -7,7 +7,7 @@ import java.util.Locale
 
 /**
  * A small diary of the game view's size, to catch the "zoomed in, couldn't zoom out" bug the
- * player saw once (2026-12-18, side bars probably zoomed too, not reproducible). asat.js writes
+ * player saw once (2026-12-18, side bars probably zoomed too, not reproducible). asat-parts writes
  * a line whenever the page's size, page scale or the game's picture scale changes; the activity
  * writes one when the WebView is laid out at a new size or the configuration changes.
  * Kept in the app's own storage so it survives a restart; last [MAX] lines only.

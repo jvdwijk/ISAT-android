@@ -1,4 +1,4 @@
-// Party card and gear (asat.js 3b): what the PARTY tab gets per person, the equip menu's stat
+// Party card and gear (asat-parts 3b): what the PARTY tab gets per person, the equip menu's stat
 // preview, and changing gear through the game's own rules. A stand-in game with made-up people
 // and gear, never the game's own data.
 "use strict";

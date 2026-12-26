@@ -63,7 +63,7 @@ import org.json.JSONObject
  * The bottom screen. Owned by GameActivity, so it lives exactly as long as the game is in the
  * foreground. Contexts: BATTLE (matchups, timeline, touch commands), EXPLORE (MAP / PARTY
  * tabs), QUIET (title screen and scenes the game plays by itself).
- * [run] evaluates a call into asat.js on the game page.
+ * [run] evaluates a call into asat-parts on the game page.
  */
 class CompanionPresentation(
     private val activity: ComponentActivity,
@@ -233,7 +233,7 @@ private fun CompanionScreen(
  * moves first, so on MAP a drag still moves the map; a swipe on the tab row switches there.
  * While a member's page is open on PARTY ([pager]), a swipe flips members like ◂ ▸ instead
  * (player, 0.2.0): left = next member, right = previous. (0.1.39 did this for the game's
- * Profile; the player meant this page. Profile now takes swipes on the top screen, asat.js.)
+ * Profile; the player meant this page. Profile now takes swipes on the top screen, asat-parts.)
  */
 @Composable
 private fun ExploreTabs(tab: Tab, onTab: (Tab) -> Unit, pager: Boolean, onPage: (Int) -> Unit, page: @Composable (Tab) -> Unit) {

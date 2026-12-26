@@ -1,4 +1,4 @@
-// Touch in particular places (asat.js): foes and allies in battle (asat-tap-foes), OPTIONS rows
+// Touch in particular places (asat-parts): foes and allies in battle (asat-tap-foes), OPTIONS rows
 // and volume bars, the gear stats panel (asat-touch-options), the save list (asat-touch-files),
 // the pause menu (asat-touch-menu).
 "use strict";

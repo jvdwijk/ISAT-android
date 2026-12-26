@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Dialogue the player has read (asat.js 3d), drawn like the game's own message box (player,
+ * Dialogue the player has read (asat-parts 3d), drawn like the game's own message box (player,
  * 2026-12-10: the plain list was hectic; Omori Dual Space's framed boxes read better):
  *  - lines in a row from the same speaker share one box with one name tag (no name repeated
  *    on every line), the portrait beside it;
@@ -122,7 +122,7 @@ private fun group(lines: List<Line>): List<Group> {
 
 @Composable
 private fun GroupBox(g: Group, newest: Boolean) {
-    // (The condition tag strip also lives in asat.js; this catches answers recorded before 0.0.20.)
+    // (The condition tag strip also lives in asat-parts; this catches answers recorded before 0.0.20.)
     if (g.lines.all { it.choice }) { ChoiceBox(answerText(g.lines.first().text), g.lines.first().face, newest); return }
     // Siffrin's box reads from the right, like his side (player, 2026-12-14).
     val align = if (g.self) TextAlign.End else TextAlign.Start
@@ -176,7 +176,7 @@ private fun GroupBox(g: Group, newest: Boolean) {
 }
 
 /**
- * A picked answer as shown: no ALOE condition tag (also stripped in asat.js; this catches older
+ * A picked answer as shown: no ALOE condition tag (also stripped in asat-parts; this catches older
  * lines) and no quotes around it (player, 2026-12-14).
  */
 private fun answerText(raw: String): String {

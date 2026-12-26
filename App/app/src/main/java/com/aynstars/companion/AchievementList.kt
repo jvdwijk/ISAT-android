@@ -7,7 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * In Stars and Time's achievement list for our Achievements screen (asat.js 4a). Port of Omori
+ * In Stars and Time's achievement list for our Achievements screen (asat-parts 4a). Port of Omori
  * Dual Space's. Names, descriptions, hidden flags and icon names come from Steam's own schema,
  * cached by [SteamAccount] in the app's private storage (nothing ships with the app). Unlock
  * state = Steam's unlock times + what the game unlocked in this app (www/save/nwcompat.json).

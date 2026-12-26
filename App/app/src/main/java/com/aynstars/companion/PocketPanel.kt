@@ -39,7 +39,7 @@ import kotlinx.coroutines.delay
 
 /**
  * POCKET (PLAN step 6, player 2026-12-23): what the game's Pockets menu holds, by its own
- * categories, labels and order (asat.js 3b2). A list in the battle list's 2 columns (icon,
+ * categories, labels and order (asat-parts 3b2). A list in the battle list's 2 columns (icon,
  * name, count), like the game's own Pockets; tap a row for its description below. Items the
  * game's menu can use on someone get a card per fighting member (the same rules as the menu,
  * asat.useItem); items that start a game event when used stay in the game's own Pockets

@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.sp
  * Battle on the 2nd screen, laid out like the game's own battle menu (0.0.24, player 2026-12-13:
  * "Down selected Rock III but I expected Scissors III"): the turn timeline, the command row
  * (4 across), and the skill / item list in the game's 2 columns, so the D-pad moves the same
- * way on both screens. The top screen hides its lists (asat.js "asat-battle-lists") and keeps the
+ * way on both screens. The top screen hides its lists (asat-parts "asat-battle-lists") and keeps the
  * description bar. No weak spots or damage rates: the game wants you to read those from a foe's
  * look. Targets are still picked on the top screen (the list here just follows along).
  */

@@ -1,4 +1,4 @@
-// Names and descriptions as the bottom screen gets them (asat.js 2 clean, 3b2 descText).
+// Names and descriptions as the bottom screen gets them (asat-parts 2 clean, 3b2 descText).
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -35,4 +35,5 @@ test("descText(): variables filled in, <br> as a line break, other codes dropped
 test("descText() without the game's window code still gives clean text", () => {
     const { asat } = load();
     assert.equal(asat.descText("\\C[2]Shiny\\C[0] thing"), "Shiny thing");
+    assert.equal(asat.descText("Shiny<br>thing"), "Shiny\nthing");
 });

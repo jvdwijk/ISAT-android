@@ -1,4 +1,4 @@
-// The dialogue backlog (asat.js 3d), long talks and story scenes (3c).
+// The dialogue backlog (asat-parts 3d), long talks and story scenes (3c).
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");

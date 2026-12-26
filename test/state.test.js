@@ -1,4 +1,4 @@
-// The state push (asat.js 2, patch asat-state): every 250 ms the bottom screen gets the game's
+// The state push (asat-parts 2, patch asat-state): every 250 ms the bottom screen gets the game's
 // state when it changed. And the asat-story patch that decides when a game is being played.
 // The helpers the push calls (party, battleState, markers, …) have their own tests; here they
 // are stand-ins, so these tests are about the push itself: when, what, and failing parts.

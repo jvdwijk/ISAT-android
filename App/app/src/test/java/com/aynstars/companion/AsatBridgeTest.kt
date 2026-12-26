@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The JSON contract between asat.js and the app: what the page sends (shapes as asat.js builds
+ * The JSON contract between asat-parts and the app: what the page sends (shapes as asat-parts builds
  * them, see the tests in test/) becomes the app's state. Made-up people and items only.
  */
 class AsatBridgeTest {

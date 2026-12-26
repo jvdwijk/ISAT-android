@@ -1,4 +1,4 @@
-// Battle helpers: the turn timeline (asat.js 2b), touch rows (2c), tapping foes and party
+// Battle helpers: the turn timeline (asat-parts 2b), touch rows (2c), tapping foes and party
 // portraits on the top screen.
 "use strict";
 const test = require("node:test");

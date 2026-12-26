@@ -129,7 +129,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 Your own build is signed with your own debug key, so the in-app updater won't install the
 official releases over it. Uninstall first to switch.
 
-Tests for the page scripts (`asat.js`, `asat-mods.js`) need Node 20 or newer and nothing else:
+Tests for the page scripts (`asat-parts/`, `asat-mods.js`) need Node 20 or newer and nothing else:
 `node --test test/*.test.js` from the repo root. The Kotlin unit tests: `./gradlew testDebugUnitTest` in `App/`.
 
 ## Troubleshooting
@@ -152,7 +152,7 @@ The full tour for developers is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 - A Kotlin / Jetpack Compose app. In Stars and Time (RPG Maker MV on NW.js) runs in a WebView
   on the top screen; [nwcompat](https://github.com/fifomori/nwcompat) stands in for NW.js.
-- `App/app/src/main/assets/asat.js` patches the game and sends its state to the app.
+- `App/app/src/main/assets/asat-parts/` patches the game and sends its state to the app.
 - The companion is an Android `Presentation` on the second display.
 - Portraits, icons and fonts are read at runtime from your own game folder. They are never
   shipped in the APK or stored in this repo.

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Based on vendor/nwcompat/index.html (MIT). Changes: asat.js after bundle.js; asat-mods.js
+<!-- Based on vendor/nwcompat/index.html (MIT). Changes: our patches (asat-parts/) after bundle.js; asat-mods.js
      (optional mods, Mods.kt) between plugins.js and main.js. -->
 <html>
     <head>
@@ -21,7 +21,25 @@
 
         <script type="text/javascript" src="nwcompat.js"></script>
         <script type="text/javascript" src="bundle.js"></script>
-        <script type="text/javascript" src="asat.js"></script>
+        <!-- Our patches (asat-parts/), in this order: later parts use earlier ones. -->
+        <script type="text/javascript" src="asat-parts/01-input.js"></script>
+        <script type="text/javascript" src="asat-parts/02-view.js"></script>
+        <script type="text/javascript" src="asat-parts/03-steam-shim.js"></script>
+        <script type="text/javascript" src="asat-parts/04-sidebars.js"></script>
+        <script type="text/javascript" src="asat-parts/05-system.js"></script>
+        <script type="text/javascript" src="asat-parts/06-options.js"></script>
+        <script type="text/javascript" src="asat-parts/07-battle.js"></script>
+        <script type="text/javascript" src="asat-parts/08-touch.js"></script>
+        <script type="text/javascript" src="asat-parts/09-touch-menus.js"></script>
+        <script type="text/javascript" src="asat-parts/10-map.js"></script>
+        <script type="text/javascript" src="asat-parts/11-party.js"></script>
+        <script type="text/javascript" src="asat-parts/12-pockets.js"></script>
+        <script type="text/javascript" src="asat-parts/13-backlog.js"></script>
+        <script type="text/javascript" src="asat-parts/14-auto-text.js"></script>
+        <script type="text/javascript" src="asat-parts/15-story.js"></script>
+        <script type="text/javascript" src="asat-parts/16-state.js"></script>
+        <script type="text/javascript" src="asat-parts/17-achievements.js"></script>
+        <script type="text/javascript" src="asat-parts/18-60fps.js"></script>
 
         <script type="text/javascript" src="js/libs/fpsmeter.js"></script>
         <script type="text/javascript" src="js/libs/lz-string.js"></script>

@@ -1,4 +1,4 @@
-// Battle command rows (asat.js 2c, inputState / tapBack): whatever the game is asking for right
+// Battle command rows (asat-parts 2c, inputState / tapBack): whatever the game is asking for right
 // now, as rows for the bottom screen. Stand-in battle windows; made-up people, foes and moves.
 "use strict";
 const test = require("node:test");

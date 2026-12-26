@@ -1,4 +1,4 @@
-// Our options in the game's OPTIONS menu (asat.js 1e), fast forward speed and repeat (1a),
+// Our options in the game's OPTIONS menu (asat-parts 1e), fast forward speed and repeat (1a),
 // rumble strength (3f).
 "use strict";
 const test = require("node:test");

@@ -1,4 +1,4 @@
-// Auto text (option Auto Text, asat.js 3e): a waiting message moves on by itself after a reading
+// Auto text (option Auto Text, asat-parts 3e): a waiting message moves on by itself after a reading
 // pause that grows with the text drawn since the last stop. Choices always wait.
 "use strict";
 const test = require("node:test");

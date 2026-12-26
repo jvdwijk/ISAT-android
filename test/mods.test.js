@@ -25,7 +25,7 @@ test("a mod's plugins are added once, after the game's own", () => {
     assert.equal($plugins[0].parameters["Screen Width"], "816");
 });
 
-test("the 16:9 widescreen mod sets the game to 1120 × 630 and tells asat.js", () => {
+test("the 16:9 widescreen mod sets the game to 1120 × 630 and tells our patches", () => {
     const { ctx, $plugins } = run(
         [{ name: "16x9-Widescreen", plugins: [plugin("Lev_Widescreen"), plugin("Lev_WidescreenLayout")] }],
         [plugin("YEP_CoreEngine", true, { "Screen Width": "816", "Screen Height": "624" })],
