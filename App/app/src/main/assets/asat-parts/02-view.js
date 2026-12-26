@@ -88,3 +88,53 @@ nwcompat.patches.push({
         check("start");
     },
 });
+
+// 1b3. Images wider or taller than the GPU takes (player, 2026-12-26: a boss fight showed a black
+//      block where the boss should be). The WebView's WebGL takes textures up to
+//      MAX_TEXTURE_SIZE (4096 on the Thor); a PC usually takes 16384. Some battler sheets are
+//      bigger (one is 9792 x 2640), and an over-size texture draws as solid black. The game's own
+//      tint path (Sprite._executeTint, used while a foe flashes when targeted) already copies just
+//      the frame into a small canvas, which is why it showed then. This does the same, without
+//      the tint, for any sprite whose image is too big. Only the frame in use goes to the GPU.
+asat.maxTexture = 0;
+asat.textureLimit = () => {
+    if (!asat.maxTexture) {
+        const gl = Graphics._renderer && Graphics._renderer.gl;
+        asat.maxTexture = (gl && gl.getParameter(gl.MAX_TEXTURE_SIZE)) || Infinity;
+    }
+    return asat.maxTexture;
+};
+nwcompat.patches.push({
+    stage: "onload",
+    target: "common",
+    name: "asat-big-images",
+    patch: () => {
+        const refresh = Sprite.prototype._refresh;
+        Sprite.prototype._refresh = function () {
+            refresh.call(this);
+            const b = this._bitmap;
+            // Tinted sprites already draw from their own small canvas.
+            if (!b || !b.baseTexture || this.texture.baseTexture !== b.baseTexture) return;
+            const max = asat.textureLimit();
+            if (b.width <= max && b.height <= max) return;
+            const f = this._realFrame;
+            if (!(f.width > 0 && f.height > 0)) return;
+            let k = this._asatCrop;
+            if (!k) {
+                const canvas = document.createElement("canvas");
+                k = this._asatCrop = { canvas, context: canvas.getContext("2d"), texture: null };
+            }
+            k.canvas.width = f.width; // also clears it
+            k.canvas.height = f.height;
+            k.context.drawImage(b.__canvas || b._image || b.canvas, f.x, f.y, f.width, f.height, 0, 0, f.width, f.height);
+            if (!k.texture) k.texture = new PIXI.BaseTexture(k.canvas);
+            k.texture.width = f.width;
+            k.texture.height = f.height;
+            k.texture.scaleMode = b.baseTexture.scaleMode;
+            k.texture.update();
+            this.texture.baseTexture = k.texture;
+            this.texture.frame = new Rectangle(0, 0, f.width, f.height);
+            this.texture._updateID++;
+        };
+    },
+});

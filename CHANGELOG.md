@@ -16,9 +16,12 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
   app sees updates. Saves and mods are never touched.
 - **No surprise root prompt on a fresh install.** The setup screen used to ask for root by itself
   when the game wasn't found. It now asks only when you tap LOOK IN GAMENATIVE.
-- **Automated tests**: 122 for the page scripts (touch included), run by GitHub Actions on every push, and 21 Kotlin unit tests for the app side (the bridge from the page, updates, the Steam depot choice, mod zips, Steam Cloud messages).
+- **Automated tests**: 126 for the page scripts (touch included), run by GitHub Actions on every push, and 21 Kotlin unit tests for the app side (the bridge from the page, updates, the Steam depot choice, mod zips, Steam Cloud messages).
   The page patches are now 18 numbered files (`assets/asat-parts/`) instead of one long
   `asat.js`, like Omori Dual Space. Nothing changes in the app.
+- **Battle**: a foe with a very large picture showed as a black block on the top screen (only
+  visible while it flashed as a target). The Thor's graphics take pictures up to 4096 pixels
+  wide; the app now hands bigger ones over one frame at a time.
 - **Battle**: tapping a party portrait to pick an ally works again after choosing the move on
   the bottom screen (it did nothing then).
 
