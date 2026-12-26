@@ -154,9 +154,16 @@ function openRows(w, h) {
     return Array.from({ length: h }, () => ".".repeat(w));
 }
 
+/** Runs one registered patch by name, as nwcompat does once the game has loaded. */
+function patch(ctx, name) {
+    const p = ctx.nwcompat.patches.find((q) => q.name === name);
+    if (!p) throw new Error("no patch " + name);
+    p.patch();
+}
+
 /** A value from the vm context as plain Node data, so deepEqual doesn't trip over its prototypes. */
 function plain(x) {
     return JSON.parse(JSON.stringify(x));
 }
 
-module.exports = { ASSETS, scriptOrder, load, loadMods, set, gameMap, openRows, plain };
+module.exports = { ASSETS, scriptOrder, load, loadMods, set, gameMap, openRows, patch, plain };
