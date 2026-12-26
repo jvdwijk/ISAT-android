@@ -139,7 +139,7 @@ game itself isn't loaded, so each test stubs the few RPG Maker objects a helper 
 (`$gameMap`, `BattleManager`, …). Covered: the patch list and its order, the script order in
 `index.html`, the greenworks shim, options, fast forward and key repeat, rumble, auto text timing, text cleaning,
 the fog-of-war map and markers, the battle timeline, command rows and taps, the dialogue backlog and how it records what the message window draws, long-talk
-look-ahead, story scenes, the POCKET lists and using an item from them, the PARTY card and changing gear, and the mod loader. Tests use made-up data only, never the game's
+look-ahead, story scenes, the POCKET lists and using an item from them, the PARTY card and changing gear, the 250 ms state push to the app, and the mod loader. Tests use made-up data only, never the game's
 (no spoilers). The patches' wrapping of game methods and the Kotlin side are still checked by
 hand:
 
