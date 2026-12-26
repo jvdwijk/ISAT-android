@@ -10,6 +10,8 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
   `Internal storage/InStarsAndTime`, checks every file and starts. No PC and no root needed.
   Pause and resume any time; it keeps going with the screen off. Copying from GameNative or from
   a PC still works.
+- **A failed download no longer looks stuck.** If the download hit an error, the screen kept
+  showing "Downloading… 0 %". It now stops and says what went wrong.
 - **Game updates from Steam.** When Steam has a newer version of the game, the start screen shows
   UPDATE THE GAME FROM STEAM. A copy you made by hand can be checked once on STEAM & SAVES →
   GAME FILES → CHECK WITH STEAM: it repairs or updates the files in place, and from then on the

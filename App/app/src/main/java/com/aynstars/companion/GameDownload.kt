@@ -303,6 +303,9 @@ object GameDownload {
                     return
                 }
                 if (gen != generation) return
+                // A failed file doesn't end the downloader's job: stop waiting, or the screen
+                // shows "Downloading… 0 %" forever (seen on the Thor, 2026-12-26).
+                if (failure != null) break
                 try { completion.get(500, TimeUnit.MILLISECONDS); break } catch (_: TimeoutException) {}
             }
         } catch (e: Exception) {
