@@ -60,7 +60,7 @@ object SaveCloud {
 
     // ---- protobuf by hand ----
 
-    private class Pb {
+    internal class Pb {
         private val bos = ByteArrayOutputStream()
         private val out = CodedOutputStream.newInstance(bos)
         fun u32(n: Int, v: Int) = apply { out.writeUInt32(n, v) }
@@ -71,7 +71,7 @@ object SaveCloud {
         fun build(): ByteArray { out.flush(); return bos.toByteArray() }
     }
 
-    private class Msg(data: ByteArray) {
+    internal class Msg(data: ByteArray) {
         private val f = HashMap<Int, MutableList<Any>>()
         init {
             val i = CodedInputStream.newInstance(data)

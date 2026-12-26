@@ -16,7 +16,7 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
   app sees updates. Saves and mods are never touched.
 - **No surprise root prompt on a fresh install.** The setup screen used to ask for root by itself
   when the game wasn't found. It now asks only when you tap LOOK IN GAMENATIVE.
-- **Automated tests** for the page scripts (93 so far), run by GitHub Actions on every push.
+- **Automated tests**: 121 for the page scripts (touch included), run by GitHub Actions on every push, and 21 Kotlin unit tests for the app side (the bridge from the page, updates, the Steam depot choice, mod zips, Steam Cloud messages).
   Nothing changes in the app.
 - **Battle**: tapping a party portrait to pick an ally works again after choosing the move on
   the bottom screen (it did nothing then).

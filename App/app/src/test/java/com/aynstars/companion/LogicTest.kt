@@ -1,0 +1,166 @@
+package com.aynstars.companion
+
+import `in`.dragonbra.javasteam.types.KeyValue
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+/** App logic that runs without a device: updates, the Steam depot choice, mod zips, Steam Cloud's protobuf, the game folder. */
+class LogicTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    // ── Updater ─────────────────────────────────────────────────────────────
+
+    @Test fun versionCompare() {
+        assertTrue(Updater.newer("0.1.30", "0.1.29"))
+        assertTrue(Updater.newer("0.2.0", "0.1.99"))
+        assertTrue(Updater.newer("0.2.1", "0.2"))
+        assertFalse(Updater.newer("0.2.0", "0.2.0"))
+        assertFalse(Updater.newer("0.2", "0.2.0"))
+        assertFalse(Updater.newer("0.1.9", "0.1.10"))
+        assertFalse(Updater.newer("v0.3.0", "0.2.0")) // unparsable: never newer
+        assertFalse(Updater.newer("0.3.0-beta", "0.2.0"))
+    }
+
+    // ── Steam depot ─────────────────────────────────────────────────────────
+
+    private fun depot(id: String, os: String?, lang: String?, gid: String?, size: String = "100", nested: Boolean = true): KeyValue {
+        val d = KeyValue(id)
+        val config = KeyValue("config")
+        if (os != null) config.children.add(KeyValue("oslist", os))
+        if (lang != null) config.children.add(KeyValue("language", lang))
+        d.children.add(config)
+        val manifests = KeyValue("manifests")
+        if (gid != null) {
+            // Newer app info nests the gid; older has it as the value of "public".
+            val pub = if (nested) KeyValue("public").also {
+                it.children.add(KeyValue("gid", gid)); it.children.add(KeyValue("size", size)); it.children.add(KeyValue("download", "50"))
+            } else KeyValue("public", gid)
+            manifests.children.add(pub)
+        }
+        d.children.add(manifests)
+        return d
+    }
+
+    private fun appInfo(vararg depots: KeyValue, wrapped: Boolean = false): KeyValue {
+        val list = KeyValue("depots").also { d -> depots.forEach { d.children.add(it) } }
+        list.children.add(KeyValue("branches")) // not a depot: no number
+        val root = KeyValue("root")
+        if (wrapped) root.children.add(KeyValue("appinfo").also { it.children.add(list) }) else root.children.add(list)
+        return root
+    }
+
+    @Test fun depotsWithAPublicManifest() {
+        val list = GameDownload.depotsFrom(appInfo(
+            depot("1677311", null, null, "5338545446407094124", size = "560188208"),
+            depot("1677312", "windows", null, null), // no public manifest
+            depot("1677313", "macos", null, "7", nested = false),
+        ))
+        assertEquals(listOf(1677311, 1677313), list.map { it.id })
+        assertEquals(GameDownload.Depot(1677311, "", "", 5338545446407094124L, 560188208L, 50L), list[0])
+        assertEquals(0L, list[1].size)
+    }
+
+    @Test fun depotsUnderAppinfo() {
+        assertEquals(listOf(1), GameDownload.depotsFrom(appInfo(depot("1", null, null, "9"), wrapped = true)).map { it.id })
+        assertEquals(emptyList<GameDownload.Depot>(), GameDownload.depotsFrom(KeyValue("root")))
+    }
+
+    @Test fun pickTheWindowsDepot() {
+        fun d(id: Int, os: String, lang: String) = GameDownload.Depot(id, os, lang, id.toLong(), 1, 1)
+        // ISAT today: one depot, no os list, no language.
+        assertEquals(1, GameDownload.pickDepot(listOf(d(1, "", "")))?.id)
+        // A Windows depot beats one without an os list; no language beats English.
+        assertEquals(3, GameDownload.pickDepot(listOf(d(1, "", ""), d(2, "windows", "english"), d(3, "windows", "")))?.id)
+        assertEquals(2, GameDownload.pickDepot(listOf(d(1, "", ""), d(2, "windows", "english")))?.id)
+        // Other systems and other languages never.
+        assertNull(GameDownload.pickDepot(listOf(d(1, "macos", ""), d(2, "linux", ""), d(3, "windows", "german"))))
+        assertEquals(4, GameDownload.pickDepot(listOf(d(1, "macos", ""), d(4, "windows,macos", "")))?.id)
+    }
+
+    // ── Mod zips ────────────────────────────────────────────────────────────
+
+    @Test fun onlySafePathsFromAZip() {
+        assertTrue(ModInstall.safe("www/js/plugins/Mod.js"))
+        assertFalse(ModInstall.safe("/etc/passwd"))
+        assertFalse(ModInstall.safe("www/../../save/file1.rpgsave"))
+        assertFalse(ModInstall.safe("./www/x.js"))
+        assertFalse(ModInstall.safe("www\\js\\x.js"))
+    }
+
+    @Test fun theShallowestWwwFolder() {
+        assertEquals("16x9 Widescreen/www/", ModInstall.wwwPrefix(listOf(
+            "16x9 Widescreen/readme.txt", "16x9 Widescreen/www/js/plugins/A.js", "16x9 Widescreen/www/old/www/B.js",
+        )))
+        assertEquals("Mod/www/", ModInstall.wwwPrefix(listOf("Pack/Mod/www/a.js", "Mod/www/b.js")))
+        assertEquals("WWW/", ModInstall.wwwPrefix(listOf("WWW/js/a.js")))
+        assertNull(ModInstall.wwwPrefix(listOf("js/a.js", "readme.txt", "www"))) // "www" with nothing inside
+    }
+
+    @Test fun modNames() {
+        assertEquals("16x9-Widescreen", ModInstall.nameFrom("16x9 Widescreen/www/", "zip"))
+        assertEquals("Some-Mod.zip", ModInstall.nameFrom("www/", "Some Mod.zip"))
+        assertEquals("mod", ModInstall.nameFrom("www/", "..."))
+        assertEquals(40, ModInstall.nameFrom("${"x".repeat(60)}/www/", "z").length)
+    }
+
+    // ── Steam Cloud protobuf ────────────────────────────────────────────────
+
+    @Test fun protobufRoundTrip() {
+        val inner = SaveCloud.Pb().str(1, "file1.rpgsave").u64(2, 123L).build()
+        val data = SaveCloud.Pb()
+            .u32(1, 1677310)
+            .u64(2, Long.MAX_VALUE)
+            .bool(3, true)
+            .str(4, "Ünïcode ✦")
+            .bytes(5, byteArrayOf(0, 1, 2, -1))
+            .bytes(6, inner).bytes(6, inner)
+            .str(7, "a").str(7, "b")
+            .build()
+        val m = SaveCloud.Msg(data)
+        assertEquals(1677310L, m.long(1))
+        assertEquals(Long.MAX_VALUE, m.long(2))
+        assertTrue(m.bool(3))
+        assertEquals("Ünïcode ✦", m.str(4))
+        assertArrayEquals(byteArrayOf(0, 1, 2, -1), m.bytes(5))
+        assertEquals(listOf("file1.rpgsave", "file1.rpgsave"), m.msgs(6).map { it.str(1) })
+        assertEquals(123L, m.msgs(6)[0].long(2))
+        assertEquals(listOf("a", "b"), m.strs(7))
+        assertEquals("b", m.str(7)) // a single read takes the last, like protobuf
+        assertFalse(m.has(8))
+        assertEquals(0L, m.long(8))
+        assertEquals("", m.str(8))
+    }
+
+    @Test fun protobufFixedFieldsAreRead() {
+        // Field 1 fixed64 = 7, field 2 fixed32 = 0xFFFFFFFF (unsigned).
+        val data = byteArrayOf(0x09, 7, 0, 0, 0, 0, 0, 0, 0, 0x15, -1, -1, -1, -1)
+        val m = SaveCloud.Msg(data)
+        assertEquals(7L, m.long(1))
+        assertEquals(0xFFFFFFFFL, m.long(2))
+    }
+
+    // ── The game folder ─────────────────────────────────────────────────────
+
+    private fun gameDir(title: String = "IN STARS AND TIME v1.0", system: Boolean = true): File {
+        val www = tmp.newFolder()
+        File(www, "index.html").writeText("<html><title>$title</title></html>")
+        if (system) File(www, "data").apply { mkdirs() }.resolve("System.json").writeText("{}")
+        return www
+    }
+
+    @Test fun theGameFolderIsRecognised() {
+        assertTrue(GameSetup.isGameDir(gameDir().path))
+        assertTrue(GameSetup.isGameDir(gameDir("in stars and time").path))
+        assertFalse(GameSetup.isGameDir(gameDir("OMORI").path)) // another RPG Maker game
+        assertFalse(GameSetup.isGameDir(gameDir(system = false).path))
+        assertFalse(GameSetup.isGameDir(tmp.newFolder().path))
+        assertFalse(GameSetup.isGameDir(null))
+    }
+}

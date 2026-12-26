@@ -357,6 +357,28 @@ object GameDownload {
         return false
     }
 
+    /** One depot from the app info, with its public manifest. */
+    internal data class Depot(val id: Int, val os: String, val lang: String, val gid: Long, val size: Long, val download: Long)
+
+    /** Every depot that has a public manifest (app info under "depots", or "appinfo/depots"). */
+    internal fun depotsFrom(root: KeyValue): List<Depot> {
+        var kv = root
+        if (kv["depots"] === KeyValue.INVALID && kv["appinfo"] !== KeyValue.INVALID) kv = kv["appinfo"]
+        return kv["depots"].children.mapNotNull { d ->
+            val id = d.name?.toIntOrNull() ?: return@mapNotNull null
+            val pub = d["manifests"]["public"]
+            val gid = (pub["gid"].value ?: pub.value)?.toLongOrNull() ?: return@mapNotNull null
+            Depot(id, d["config"]["oslist"].value.orEmpty(), d["config"]["language"].value.orEmpty(), gid,
+                pub["size"].value?.toLongOrNull() ?: 0L, pub["download"].value?.toLongOrNull() ?: 0L)
+        }
+    }
+
+    /** The depot with the Windows files: windows or no os list, English or no language; windows and no language first. */
+    internal fun pickDepot(depots: List<Depot>): Depot? =
+        depots.filter { (it.os.isEmpty() || it.os.contains("windows")) && (it.lang.isEmpty() || it.lang == "english") }
+            .sortedWith(compareBy({ !it.os.contains("windows") }, { it.lang.isNotEmpty() }))
+            .firstOrNull()
+
     /**
      * The game's app info: which depot holds the Windows files (a public manifest, windows or no
      * os list, English or no language), its newest manifest gid and sizes, into the state.
@@ -365,20 +387,9 @@ object GameDownload {
         val apps = client.getHandler(SteamApps::class.java)!!
         val res = apps.picsGetProductInfo(listOf(PICSRequest(APP_ID)), emptyList()).toFuture().get(60, TimeUnit.SECONDS)
         val info = res.results.flatMap { it.apps.values }.firstOrNull { it.id == APP_ID } ?: run { Log.w(TAG, "no app info"); return }
-        var kv = info.keyValues
-        if (kv["depots"] === KeyValue.INVALID && kv["appinfo"] !== KeyValue.INVALID) kv = kv["appinfo"]
-        data class Depot(val id: Int, val os: String, val lang: String, val gid: Long, val size: Long, val download: Long)
-        val depots = kv["depots"].children.mapNotNull { d ->
-            val id = d.name?.toIntOrNull() ?: return@mapNotNull null
-            val pub = d["manifests"]["public"]
-            val gid = (pub["gid"].value ?: pub.value)?.toLongOrNull() ?: return@mapNotNull null
-            Depot(id, d["config"]["oslist"].value.orEmpty(), d["config"]["language"].value.orEmpty(), gid,
-                pub["size"].value?.toLongOrNull() ?: 0L, pub["download"].value?.toLongOrNull() ?: 0L)
-        }
+        val depots = depotsFrom(info.keyValues)
         Log.i(TAG, "app info: change ${info.changeNumber}, depots " + depots.joinToString { "${it.id} os=${it.os.ifEmpty { "-" }} lang=${it.lang.ifEmpty { "-" }} gid=${it.gid} size=${it.size}" })
-        val pick = depots.filter { (it.os.isEmpty() || it.os.contains("windows")) && (it.lang.isEmpty() || it.lang == "english") }
-            .sortedWith(compareBy({ !it.os.contains("windows") }, { it.lang.isNotEmpty() }))
-            .firstOrNull() ?: run { Log.w(TAG, "no Windows depot with a public manifest"); return }
+        val pick = pickDepot(depots) ?: run { Log.w(TAG, "no Windows depot with a public manifest"); return }
         depotId = pick.id
         _state.update { it.copy(latestGid = pick.gid, installBytes = pick.size.takeIf { s -> s > 0 } ?: it.installBytes,
             downloadBytes = pick.download.takeIf { s -> s > 0 } ?: it.downloadBytes) }

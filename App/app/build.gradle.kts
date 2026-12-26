@@ -126,4 +126,9 @@ dependencies {
     implementation("com.madgag.spongycastle:prov:1.58.0.0")
     // QR code for the Steam sign-in.
     implementation("com.google.zxing:core:3.5.3")
+
+    // Unit tests on the PC (./gradlew testDebugUnitTest). Android's org.json is a stub there, so
+    // the real one is added for the tests of AsatBridge's parsing.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

@@ -130,7 +130,7 @@ Your own build is signed with your own debug key, so the in-app updater won't in
 official releases over it. Uninstall first to switch.
 
 Tests for the page scripts (`asat.js`, `asat-mods.js`) need Node 20 or newer and nothing else:
-`node --test test/*.test.js` from the repo root.
+`node --test test/*.test.js` from the repo root. The Kotlin unit tests: `./gradlew testDebugUnitTest` in `App/`.
 
 ## Troubleshooting
 - **The app doesn't find the game.** The folder must contain `index.html` and

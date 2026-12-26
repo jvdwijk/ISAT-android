@@ -106,10 +106,10 @@ object ModInstall {
         }
     }
 
-    private fun safe(rel: String) = !rel.startsWith("/") && !rel.contains('\\') && rel.split('/').none { it == ".." || it == "." }
+    internal fun safe(rel: String) = !rel.startsWith("/") && !rel.contains('\\') && rel.split('/').none { it == ".." || it == "." }
 
     /** The path up to and including the shallowest `www/` folder, e.g. "16x9 Widescreen/www/". */
-    private fun wwwPrefix(paths: List<String>): String? = paths
+    internal fun wwwPrefix(paths: List<String>): String? = paths
         .mapNotNull { p ->
             val parts = p.split('/')
             val i = parts.indexOfFirst { it.equals("www", ignoreCase = true) }
@@ -118,7 +118,7 @@ object ModInstall {
         .minByOrNull { it.count { c -> c == '/' } }
 
     /** The folder holding www if there is one ("Some Mod/www/" -> "Some Mod"), else the zip/folder name. */
-    private fun nameFrom(prefix: String, fallback: String): String {
+    internal fun nameFrom(prefix: String, fallback: String): String {
         val parts = prefix.trimEnd('/').split('/')
         val raw = if (parts.size >= 2) parts[parts.size - 2] else fallback
         val clean = raw.replace(Regex("[^A-Za-z0-9._-]+"), "-").trim('-', '.').take(40)

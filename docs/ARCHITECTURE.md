@@ -139,9 +139,12 @@ game itself isn't loaded, so each test stubs the few RPG Maker objects a helper 
 (`$gameMap`, `BattleManager`, …). Covered: the patch list and its order, the script order in
 `index.html`, the greenworks shim, options, fast forward and key repeat, rumble, auto text timing, text cleaning,
 the fog-of-war map and markers, the battle timeline, command rows and taps, the dialogue backlog and how it records what the message window draws, long-talk
-look-ahead, story scenes, the POCKET lists and using an item from them, the PARTY card and changing gear, the 250 ms state push to the app, and the mod loader. Tests use made-up data only, never the game's
-(no spoilers). The patches' wrapping of game methods and the Kotlin side are still checked by
-hand:
+look-ahead, story scenes, the POCKET lists and using an item from them, the PARTY card and changing gear, the 250 ms state push to the app, the mod loader, and touch (taps, swipes and back in menus, battle targets, OPTIONS, the save list and the pause menu; `test/touchworld.js` is the stand-in for RPG Maker's windows and TouchInput). Tests use made-up data only, never the game's
+(no spoilers).
+
+**Kotlin:** `./gradlew testDebugUnitTest` in `App/` (JUnit 4, local JVM, no device). `AsatBridgeTest` feeds `AsatBridge` the JSON shapes `asat.js` sends and checks the app state (defaults, clamps, broken JSON ignored); `LogicTest` covers `Updater.newer`, the Steam depot choice (`GameDownload.depotsFrom` / `pickDepot`), mod zip paths and names, the hand-written protobuf in `SaveCloud`, and `GameSetup.isGameDir`. Not in CI yet: the build needs the Android SDK and the nwcompat bundle.
+
+The speed, scale, sidebars, keep-frame and 60fps patches, and everything that needs the WebView, Steam or the screens, are still checked by hand:
 
 **On the device:**
 
