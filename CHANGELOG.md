@@ -5,27 +5,33 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
 
 ## Unreleased
 
-- **Get the game from Steam inside the app.** Setup now offers DOWNLOAD FROM STEAM: sign in with
-  the Steam app on your phone and the app downloads In Stars and Time to
-  `Internal storage/InStarsAndTime`, checks every file and starts. No PC and no root needed.
-  Pause and resume any time; it keeps going with the screen off. Copying from GameNative or from
-  a PC still works.
-- **A failed download no longer looks stuck.** If the download hit an error, the screen kept
-  showing "Downloading… 0 %". It now stops and says what went wrong.
-- **Game updates from Steam.** When Steam has a newer version of the game, the start screen shows
-  UPDATE THE GAME FROM STEAM. A copy you made by hand can be checked once on STEAM & SAVES →
-  GAME FILES → CHECK WITH STEAM: it repairs or updates the files in place, and from then on the
-  app sees updates. Saves and mods are never touched.
-- **No surprise root prompt on a fresh install.** The setup screen used to ask for root by itself
-  when the game wasn't found. It now asks only when you tap LOOK IN GAMENATIVE.
-- **Automated tests**: 126 for the page scripts (touch included), run by GitHub Actions on every push, and 21 Kotlin unit tests for the app side (the bridge from the page, updates, the Steam depot choice, mod zips, Steam Cloud messages).
-  The page patches are now 18 numbered files (`assets/asat-parts/`) instead of one long
-  `asat.js`, like Omori Dual Space. Nothing changes in the app.
-- **Battle**: a foe with a very large picture showed as a black block on the top screen (only
-  visible while it flashed as a target). The Thor's graphics take pictures up to 4096 pixels
-  wide; the app now hands bigger ones over one frame at a time.
-- **Battle**: tapping a party portrait to pick an ally works again after choosing the move on
-  the bottom screen (it did nothing then).
+## [0.2.5] - 2026-12-27
+
+**The game from Steam, inside the app**
+- **Download**: setup now offers DOWNLOAD FROM STEAM. Sign in with the Steam app on your phone
+  and the app downloads In Stars and Time to `Internal storage/InStarsAndTime`, checks every file
+  and starts. No PC and no root needed. Pause and resume any time; it keeps going with the screen
+  off. With Steam Cloud on, your saves come back by themselves. Copying from GameNative or from a
+  PC still works.
+- **Updates**: when Steam has a newer version of the game, the start screen shows UPDATE THE GAME
+  FROM STEAM. A copy you made by hand can be checked once on STEAM & SAVES → GAME FILES → CHECK
+  WITH STEAM: it repairs or updates the files in place, and from then on the app sees updates.
+  Saves and mods are never touched.
+- If a download hits an error, the screen says what went wrong (it used to stay at
+  "Downloading… 0 %").
+- **No surprise root prompt** on a fresh install: setup asks for root only when you tap LOOK IN
+  GAMENATIVE.
+
+**Battle**
+- A foe with a very large picture showed as a black block on the top screen (only visible while
+  it flashed as a target). The Thor's graphics take pictures up to 4096 pixels wide; the app now
+  hands bigger ones over one frame at a time.
+- Tapping a party portrait to pick an ally works again after choosing the move on the bottom
+  screen.
+
+**Behind the scenes**: 126 automated tests for the page scripts (run on GitHub on every push)
+and 21 for the app side. The page patches are now 18 numbered files (`assets/asat-parts/`)
+instead of one long `asat.js`.
 
 ## [0.2.0] - 2026-12-25
 
