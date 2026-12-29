@@ -5,6 +5,13 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
 
 ## Unreleased
 
+- A game download or update that stopped halfway shows RESUME instead of PLAY, also after
+  restarting the app.
+- Starting a game update cancels a PLAY that was still waiting for the save sync, so the game can't
+  start while its files are being replaced.
+- An update that fails right away (no Wi-Fi, for example) now says why under the UPDATE button.
+- A failed check for a game update is tried again on the next visit instead of after 30 minutes.
+
 ## [0.2.5] - 2026-12-27
 
 **The game from Steam, inside the app**

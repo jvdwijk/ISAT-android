@@ -31,6 +31,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * In-app download and update of In Stars and Time from Steam (PLAN, in-app game download).
@@ -47,6 +48,8 @@ import java.util.concurrent.TimeoutException
  *   files the manifest doesn't list (saves, mods/, our own files) are never touched.
  * - File check afterwards: every file of the saved manifest, size + SHA-1. Passed →
  *   `asat-install.json` in the folder (manifest gid). That file is what "installed" means.
+ * - Until that check passes, `asat-unfinished` marks the folder: its files may be incomplete or a
+ *   mix of two versions, so the ready screen offers RESUME instead of PLAY.
  * - Update check: [checkLatest] reads the public manifest gid from an anonymous session (Steam
  *   gives app info without an account; found in Omori Dual Space), compared with the install file.
  * - No key step: ISAT's files aren't encrypted.
@@ -57,6 +60,8 @@ object GameDownload {
     /** Holds www/ (GameSetup.COPY_TARGET), the depot's root. */
     val DOWNLOAD_DIR = File(GameSetup.COPY_TARGET).parentFile!!
     private const val INSTALL_FILE = "asat-install.json"
+    /** In the folder from a run's first write until its file check passes. */
+    internal const val UNFINISHED_FILE = "asat-unfinished"
     private const val LOGIN_ID = 0x4153444C // "ASDL"
     private val RETRY_LATER = setOf(EResult.ServiceUnavailable, EResult.TryAnotherCM, EResult.Busy, EResult.Timeout)
     /** Before Steam's app info has been read: the game's size on disk as last seen (~215 MB of www + NW.js). */
@@ -79,6 +84,8 @@ object GameDownload {
         val downloadBytes: Long = 0L,
         /** Whether the last run was over files already there (check / update) rather than a fresh download. */
         val updating: Boolean = false,
+        /** A run over [dir] was started and its file check hasn't passed: not ready to play. */
+        val unfinished: Boolean = false,
     ) {
         val running get() = phase == Phase.Waiting || phase == Phase.Downloading || phase == Phase.Checking
         val updateAvailable get() = installedGid != 0L && latestGid != 0L && installedGid != latestGid
@@ -102,9 +109,12 @@ object GameDownload {
     fun scan(dir: File = DOWNLOAD_DIR) {
         if (_state.value.running) return
         val gid = readInstalledGid(dir)
+        val unfinished = gid == 0L && File(dir, UNFINISHED_FILE).isFile
         // Files from an earlier, unfinished download (the downloader's own folder): show Resume.
-        val partial = gid == 0L && File(dir, DepotDownloader.CONFIG_DIR).isDirectory && !File(dir, "www/index.html").isFile
-        _state.update { it.copy(dir = dir.path, installedGid = gid, phase = when {
+        val partial = unfinished || (gid == 0L && File(dir, DepotDownloader.CONFIG_DIR).isDirectory && !File(dir, "www/index.html").isFile)
+        _state.update { it.copy(dir = dir.path, installedGid = gid, unfinished = unfinished, phase = when {
+            // An update that failed before it touched the files: keep the reason on screen.
+            it.phase == Phase.Failed && it.dir == dir.path -> it.phase
             gid != 0L -> Phase.Installed
             it.phase == Phase.Paused || it.phase == Phase.Failed -> it.phase
             partial -> Phase.Paused
@@ -254,8 +264,9 @@ object GameDownload {
         }
         if (pauseRequested) { set(gen, Phase.Paused); return }
         dir.mkdirs()
+        File(dir, UNFINISHED_FILE).writeText("") // first: a kill in between must not look like a hand-made copy
         File(dir, INSTALL_FILE).delete() // not installed until the file check passes again
-        _state.update { it.copy(installedGid = 0L) }
+        _state.update { it.copy(installedGid = 0L, unfinished = true) }
         val t0 = System.currentTimeMillis()
         var failure: Throwable? = null
         // The chunk callback's percent is 0–1 and its byte counts are running totals. Speed =
@@ -316,13 +327,15 @@ object GameDownload {
         failure?.let { set(gen, Phase.Failed, "Download failed: ${it.message ?: it.javaClass.simpleName}"); return }
         set(gen, Phase.Checking, "Checking files…", 0f)
         val gid = verify(dir, depot, gen) ?: return
-        _state.update { it.copy(phase = Phase.Installed, installedGid = gid, latestGid = if (it.latestGid == 0L) gid else it.latestGid, percent = 100f, message = null) }
+        File(dir, UNFINISHED_FILE).delete()
+        _state.update { it.copy(phase = Phase.Installed, installedGid = gid, unfinished = false, latestGid = if (it.latestGid == 0L) gid else it.latestGid, percent = 100f, message = null) }
         Log.i(TAG, "installed in ${dir.path}: depot $depot, manifest $gid, ${(System.currentTimeMillis() - t0) / 1000} s")
     }
 
     /**
      * Steam's newest public manifest, from an anonymous session (no account needed), at most once
-     * every [everyMs]. Blocks (call off the main thread). Fills latestGid / sizes; quiet on failure.
+     * every [everyMs] (a failed check doesn't count). Blocks (call off the main thread). Fills
+     * latestGid / sizes; quiet on failure.
      */
     fun checkLatest(everyMs: Long = 30 * 60_000L) {
         if (_state.value.running || System.currentTimeMillis() - latestAt < everyMs) return
@@ -331,11 +344,12 @@ object GameDownload {
         val manager = CallbackManager(client)
         val user = client.getHandler(SteamUser::class.java)!!
         var done = false
+        val read = AtomicBoolean(false)
         manager.subscribe(ConnectedCallback::class.java) { user.logOnAnonymous() }
         manager.subscribe(LoggedOnCallback::class.java) { cb ->
             if (cb.result != EResult.OK) { Log.w(TAG, "latest: anonymous sign-in ${cb.result}"); client.disconnect(); return@subscribe }
             Thread({
-                runCatching { appInfo(client) }.onFailure { Log.w(TAG, "latest: ${it.message}") }
+                runCatching { read.set(appInfo(client)) }.onFailure { Log.w(TAG, "latest: ${it.message}") }
                 runCatching { user.logOff() }
                 client.disconnect()
             }, "asat-latest").apply { isDaemon = true; start() }
@@ -344,7 +358,8 @@ object GameDownload {
         client.connect()
         val deadline = System.currentTimeMillis() + 45_000L
         while (!done && System.currentTimeMillis() < deadline) manager.runWaitCallbacks(1000L)
-        if (!done) { client.disconnect(); latestAt = 0L }
+        if (!done) client.disconnect()
+        if (!read.get()) latestAt = 0L
     }
 
     /**
@@ -384,18 +399,20 @@ object GameDownload {
 
     /**
      * The game's app info: which depot holds the Windows files (a public manifest, windows or no
-     * os list, English or no language), its newest manifest gid and sizes, into the state.
+     * os list, English or no language), its newest manifest gid and sizes, into the state. False
+     * when Steam's answer had none.
      */
-    private fun appInfo(client: SteamClient) {
+    private fun appInfo(client: SteamClient): Boolean {
         val apps = client.getHandler(SteamApps::class.java)!!
         val res = apps.picsGetProductInfo(listOf(PICSRequest(APP_ID)), emptyList()).toFuture().get(60, TimeUnit.SECONDS)
-        val info = res.results.flatMap { it.apps.values }.firstOrNull { it.id == APP_ID } ?: run { Log.w(TAG, "no app info"); return }
+        val info = res.results.flatMap { it.apps.values }.firstOrNull { it.id == APP_ID } ?: run { Log.w(TAG, "no app info"); return false }
         val depots = depotsFrom(info.keyValues)
         Log.i(TAG, "app info: change ${info.changeNumber}, depots " + depots.joinToString { "${it.id} os=${it.os.ifEmpty { "-" }} lang=${it.lang.ifEmpty { "-" }} gid=${it.gid} size=${it.size}" })
-        val pick = pickDepot(depots) ?: run { Log.w(TAG, "no Windows depot with a public manifest"); return }
+        val pick = pickDepot(depots) ?: run { Log.w(TAG, "no Windows depot with a public manifest"); return false }
         depotId = pick.id
         _state.update { it.copy(latestGid = pick.gid, installBytes = pick.size.takeIf { s -> s > 0 } ?: it.installBytes,
             downloadBytes = pick.download.takeIf { s -> s > 0 } ?: it.downloadBytes) }
+        return true
     }
 
     /** Every file of the depot's newest saved manifest: exists, right size, SHA-1 matches. Returns the gid. */

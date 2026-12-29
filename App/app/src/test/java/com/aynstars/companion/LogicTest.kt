@@ -163,4 +163,34 @@ class LogicTest {
         assertFalse(GameSetup.isGameDir(tmp.newFolder().path))
         assertFalse(GameSetup.isGameDir(null))
     }
+
+    /** The download folder: www/ inside, as GameDownload.scan() gets it. */
+    private fun downloadDir(): File = tmp.newFolder().also { gameDir().copyRecursively(File(it, "www")) }
+
+    @Test fun aHalfDownloadedGameIsNotReady() {
+        val dir = downloadDir()
+        File(dir, GameDownload.UNFINISHED_FILE).writeText("")
+        GameDownload.scan(dir)
+        val s = GameDownload.state.value
+        assertTrue(s.unfinished)
+        assertEquals(GameDownload.Phase.Paused, s.phase)
+        assertEquals(0L, s.installedGid)
+    }
+
+    @Test fun aCheckedGameIsReadyEvenWithALeftoverMarker() {
+        val dir = downloadDir()
+        File(dir, "asat-install.json").writeText("""{"gid":"42"}""")
+        File(dir, GameDownload.UNFINISHED_FILE).writeText("") // killed between the record and the marker's delete
+        GameDownload.scan(dir)
+        val s = GameDownload.state.value
+        assertFalse(s.unfinished)
+        assertEquals(GameDownload.Phase.Installed, s.phase)
+        assertEquals(42L, s.installedGid)
+    }
+
+    @Test fun aGameCopiedByHandIsReady() {
+        GameDownload.scan(downloadDir())
+        assertFalse(GameDownload.state.value.unfinished)
+        assertEquals(0L, GameDownload.state.value.installedGid)
+    }
 }

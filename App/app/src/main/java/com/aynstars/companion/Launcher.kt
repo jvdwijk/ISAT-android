@@ -193,27 +193,36 @@ fun ReadyScreen(gameDir: String, onPlay: () -> Unit, onSettings: (SettingsTab) -
     val dl by GameDownload.state.collectAsState()
     LaunchedEffect(steamGame) { if (steamGame && GameDownload.installed()) withContext(Dispatchers.IO) { GameDownload.checkLatest() } }
     val gameBusy = steamGame && dl.running && dl.dir == GameDownload.DOWNLOAD_DIR.path
+    // A download, check or update that stopped halfway: finish it first, no PLAY on missing or mixed files.
+    val unfinished = steamGame && dl.unfinished && !gameBusy
     var dlError by remember { mutableStateOf<String?>(null) }
     val update = rememberStartDownload { dlError = it }
     // A sync that may download saves is running: start once it's done (press again = now).
     var waiting by remember { mutableStateOf(false) }
-    LaunchedEffect(waiting, steam.running) { if (waiting && !steam.running) onPlay() }
+    // Never into a game that's being updated: an update drops the waiting PLAY.
+    LaunchedEffect(waiting, steam.running, gameBusy, unfinished) {
+        if (gameBusy || unfinished) waiting = false else if (waiting && !steam.running) onPlay()
+    }
+    val startUpdate = { dlError = null; waiting = false; update() }
     val play = remember { FocusRequester() }
     // Also once an update is done: PLAY can't hold the focus while it's greyed out.
     LaunchedEffect(gameBusy) { if (!gameBusy) runCatching { play.requestFocus() } }
     Box(Modifier.fillMaxSize().background(Night)) {
         StarField(count = 110, moving = true)
         Column(
-            Modifier.fillMaxSize().padding(24.dp),
+            // Scrolls only if it doesn't fit: without it, extra lines squash the bottom buttons flat.
+            Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             Title()
             Spacer(Modifier.height(26.dp))
             IsatButton(
-                when { gameBusy -> "UPDATING…"; waiting -> "SYNCING…"; else -> "PLAY" },
+                when { gameBusy -> if (dl.updating) "UPDATING…" else "DOWNLOADING…"; unfinished -> "RESUME"; waiting -> "SYNCING…"; else -> "PLAY" },
                 onClick = {
-                    if (steam.running && steam.account != null && steam.cloudOn && !waiting) waiting = true else onPlay()
+                    if (unfinished) startUpdate()
+                    else if (steam.running && steam.account != null && steam.cloudOn && !waiting) waiting = true else onPlay()
                 },
                 Modifier.width(340.dp), big = true, focus = play, enabled = !gameBusy,
             )
@@ -225,7 +234,8 @@ fun ReadyScreen(gameDir: String, onPlay: () -> Unit, onSettings: (SettingsTab) -
             )
             val ctx = androidx.compose.ui.platform.LocalContext.current
             val modsOn = remember { Mods.list(ctx, gameDir).filter { it.on }.map { it.name } }
-            if (modsOn.isNotEmpty()) {
+            // Gives its room to the resume line or the UPDATE button.
+            if (modsOn.isNotEmpty() && !unfinished && !(steamGame && dl.updateAvailable)) {
                 Spacer(Modifier.height(6.dp))
                 Text("Mods on: " + modsOn.joinToString(", "), fontSize = 14.sp, color = Dim)
             }
@@ -237,17 +247,22 @@ fun ReadyScreen(gameDir: String, onPlay: () -> Unit, onSettings: (SettingsTab) -
                 dl.updateAvailable -> {
                     Spacer(Modifier.height(10.dp))
                     if (steam.account != null) {
-                        IsatButton("UPDATE THE GAME FROM STEAM ›", onClick = { dlError = null; update() })
+                        IsatButton("UPDATE THE GAME FROM STEAM ›", onClick = startUpdate)
                     } else {
                         Text("A game update is on Steam · sign in on STEAM & SAVES to get it", fontSize = 14.sp, color = Ink)
                     }
                 }
-                dl.phase == GameDownload.Phase.Failed && dl.dir == GameDownload.DOWNLOAD_DIR.path -> {
+                unfinished -> {
                     Spacer(Modifier.height(6.dp))
-                    Text("Game update: ${dl.message ?: "failed"}", fontSize = 14.sp, color = Bad, textAlign = TextAlign.Center)
+                    Text("The game's files aren't complete yet. Resume to finish them.", fontSize = 14.sp, color = Dim, textAlign = TextAlign.Center)
                 }
             }
-            dlError?.let { Spacer(Modifier.height(6.dp)); Text(it, fontSize = 14.sp, color = Bad) }
+            // Under the UPDATE / RESUME button; a reason it couldn't start wins over the last run's failure.
+            val failed = dl.message?.takeIf { steamGame && dl.phase == GameDownload.Phase.Failed && dl.dir == GameDownload.DOWNLOAD_DIR.path }
+            (dlError ?: failed?.let { "Game files: $it" })?.let {
+                Spacer(Modifier.height(6.dp))
+                Text(it, fontSize = 14.sp, color = Bad, textAlign = TextAlign.Center)
+            }
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 IsatButton(if (steam.account != null) "STEAM & SAVES ›" else "SAVES · CONNECT STEAM ›", onClick = { onSettings(SettingsTab.STEAM) })
@@ -457,6 +472,7 @@ private fun GameFilesCard(modifier: Modifier) {
     val start = rememberStartDownload { error = it }
     val mine = dl.dir == GameDownload.DOWNLOAD_DIR.path
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { GameDownload.checkLatest() } }
+    val paused = mine && dl.phase == GameDownload.Phase.Paused
     Card("GAME FILES", modifier) {
         when {
             // Short lines: the card is a third of the row and the game's font is wide (0.2.2 screenshot).
@@ -483,11 +499,18 @@ private fun GameFilesCard(modifier: Modifier) {
             else -> {
                 // One column: a gap fewer than two lines, so the button fits the card's height.
                 Column {
-                    Line(if (mine && dl.phase == GameDownload.Phase.Paused) "Check paused at ${dl.percent.toInt()} %" else "Copied by hand", lines = 1)
+                    Line(
+                        when {
+                            paused && dl.percent > 0f -> "Paused at ${dl.percent.toInt()} %"
+                            paused || dl.unfinished -> "Not finished yet"
+                            else -> "Copied by hand"
+                        },
+                        lines = 1,
+                    )
                     Line("Saves and mods stay.", Dim, small = true, lines = 1)
                 }
                 Spacer(Modifier.weight(1f))
-                IsatButton(if (mine && dl.phase == GameDownload.Phase.Paused) "RESUME" else "CHECK WITH STEAM", onClick = { error = null; start() })
+                IsatButton(if (paused || dl.unfinished) "RESUME" else "CHECK WITH STEAM", onClick = { error = null; start() })
             }
         }
         // A reason it couldn't start wins over the last run's failure.

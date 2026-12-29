@@ -245,11 +245,13 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
         else if (SteamAccount.signedIn && local.any { it !in st.onSteam }) SteamAccount.sync(local)
     }
 
-    LaunchedEffect(dirOk, page) {
+    val unfinished = dl.unfinished && isDownloadDir(gameDir)
+    LaunchedEffect(dirOk, page, unfinished) {
         setHint(
             when {
                 !dirOk -> "Finish setup on the top screen"
                 page == Page.STEAM || page == Page.MODS -> ""
+                unfinished -> "Finish the game download on the top screen"
                 else -> "Press Ⓐ to play"
             },
         )
