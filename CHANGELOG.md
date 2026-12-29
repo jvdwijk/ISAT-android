@@ -3,7 +3,7 @@
 Each release on GitHub uses its section here as its notes (`tools/release.sh`). Write new
 changes under `## Unreleased`; rename it to `## [<version>] - <date>` when releasing.
 
-## Unreleased
+## [0.2.8] - 2026-12-29
 
 - A game download or update that stopped halfway shows RESUME instead of PLAY, also after
   restarting the app.
@@ -11,6 +11,12 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
   start while its files are being replaced.
 - An update that fails right away (no Wi-Fi, for example) now says why under the UPDATE button.
 - A failed check for a game update is tried again on the next visit instead of after 30 minutes.
+- A game download that gets nothing from Steam for 3 minutes stops and says so, instead of showing
+  "Downloading" forever. Trying again continues where it was.
+- Losing the Wi-Fi while a download starts now says so in plain words.
+- PAUSE and then RESUME right away can't run two downloads over the same files any more.
+- The file check no longer fails when Steam goes back to an older version of the game.
+- STEAM & SAVES shows your Steam nickname instead of your login name.
 
 ## [0.2.5] - 2026-12-27
 

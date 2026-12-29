@@ -3,6 +3,7 @@ package com.aynstars.companion
 import android.content.Context
 import android.os.StatFs
 import android.util.Log
+import `in`.dragonbra.javasteam.depotdownloader.DepotConfigStore
 import `in`.dragonbra.javasteam.depotdownloader.DepotDownloader
 import `in`.dragonbra.javasteam.depotdownloader.IDownloadListener
 import `in`.dragonbra.javasteam.depotdownloader.data.AppItem
@@ -23,12 +24,16 @@ import `in`.dragonbra.javasteam.steam.steamclient.callbacks.ConnectedCallback
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback
 import `in`.dragonbra.javasteam.types.DepotManifest
 import `in`.dragonbra.javasteam.types.KeyValue
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -66,6 +71,15 @@ object GameDownload {
     private val RETRY_LATER = setOf(EResult.ServiceUnavailable, EResult.TryAnotherCM, EResult.Busy, EResult.Timeout)
     /** Before Steam's app info has been read: the game's size on disk as last seen (~215 MB of www + NW.js). */
     private const val GUESS_BYTES = 400_000_000L
+    /** No sign of life from the downloader for this long = it hangs (or the Wi-Fi is gone). */
+    private const val STALL_MS = 3 * 60_000L
+
+    /** Notices when nothing has called [alive] for [limitMs]. */
+    internal class StallWatch(private val limitMs: Long, private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
+        @Volatile private var last = now()
+        fun alive() { last = now() }
+        val stalled get() = now() - last >= limitMs
+    }
 
     enum class Phase { Waiting, Downloading, Checking, Paused, Failed, Installed }
 
@@ -97,6 +111,8 @@ object GameDownload {
     @Volatile private var pauseRequested = false
     /** Counts start() calls: a watcher of an older run (Pause, then Resume quickly) leaves the new one alone. */
     @Volatile private var generation = 0
+    /** The last run's thread: the next run waits for it, so two never write the same files. */
+    private var runner: Thread? = null
     @Volatile private var depotId = 0
     @Volatile private var latestAt = 0L
 
@@ -152,7 +168,12 @@ object GameDownload {
         val gen = ++generation
         val updating = File(dir, "www/index.html").isFile
         _state.update { it.copy(phase = Phase.Waiting, dir = dir.path, speed = 0L, updating = updating, message = "Connecting to Steam…") }
-        Thread({ session(dir, login, gen) }, "asat-download").apply { isDaemon = true }.start()
+        val before = runner
+        runner = Thread({
+            before?.join(30_000L)
+            if (before?.isAlive == true) set(gen, Phase.Failed, "The last download is still stopping. Try again in a minute.")
+            else session(dir, login, gen)
+        }, "asat-download").apply { isDaemon = true; start() }
         // Keeps it going with the app in the background (notification, wake + Wi-Fi lock).
         DownloadService.start(app)
         return null
@@ -170,6 +191,11 @@ object GameDownload {
         if (gen != generation) return
         _state.update { it.copy(phase = phase, message = message, percent = percent ?: it.percent, speed = 0L) }
     }
+
+    /** JavaSteam cancels every open request when the connection drops: say that, not "CancellationException". */
+    internal fun failText(e: Throwable): String =
+        if (generateSequence(e) { it.cause }.take(8).any { it is CancellationException }) "Lost the connection to Steam. Check the Wi-Fi and try again."
+        else "Download failed: ${e.message ?: e.javaClass.simpleName}"
 
     // ---- one Steam session: sign in, licenses, app info, download ----
 
@@ -215,7 +241,7 @@ object GameDownload {
             // App info and the download block: off the callback thread.
             worker = Thread({
                 try { work(dir, client, licenses, gen) }
-                catch (e: Exception) { Log.e(TAG, "download failed", e); set(gen, Phase.Failed, "Download failed: ${e.message ?: e.javaClass.simpleName}") }
+                catch (e: Exception) { Log.e(TAG, "download failed", e); set(gen, Phase.Failed, failText(e)) }
                 finally { runCatching { user.logOff() }; client.disconnect() }
             }, "asat-download-work").apply { isDaemon = true; start() }
         }
@@ -236,7 +262,8 @@ object GameDownload {
         // 90 s until the work starts; after that the session lasts as long as the download.
         val deadline = System.currentTimeMillis() + 90_000L
         while (!done && (worker != null || System.currentTimeMillis() < deadline)) {
-            if (worker == null && pauseRequested) { set(gen, Phase.Paused); client.disconnect() }
+            // Return: nothing after this may start the work, or reconnect once a new run clears pauseRequested.
+            if (worker == null && pauseRequested) { client.disconnect(); set(gen, Phase.Paused); return }
             manager.runWaitCallbacks(1000L)
         }
         if (!done) {
@@ -278,11 +305,19 @@ object GameDownload {
         var lastUi = 0L
         set(gen, Phase.Downloading, "Starting…", 0f)
         // VZipUtil keeps an 8 MB buffer per worker thread: AsatApp caps the IO pool, plus largeHeap.
-        val dd = DepotDownloader(client, licenses, debug = false, maxDownloads = 8, maxDecompress = 8, maxFileWrites = 4)
+        val job = Job()
+        val dd = DepotDownloader(client, licenses, debug = false, maxDownloads = 8, maxDecompress = 8, maxFileWrites = 4, parentJob = job)
+        // The downloader only logs a chunk it can't fetch or unpack (server says 401/403, the session
+        // is gone when it needs a new token) and then waits for it forever, without telling the listener.
+        val watch = StallWatch(STALL_MS)
+        var stalled = false
+        var paused = false
         dd.addListener(object : IDownloadListener {
-            override fun onStatusUpdate(message: String) { Log.d(TAG, message) }
+            override fun onStatusUpdate(message: String) { watch.alive(); Log.d(TAG, message) }
+            override fun onFileCompleted(depotId: Int, fileName: String, depotPercentComplete: Float) { watch.alive() }
             override fun onDownloadFailed(item: DownloadItem, error: Throwable) { failure = error; Log.e(TAG, "failed", error) }
             override fun onChunkCompleted(depotId: Int, depotPercentComplete: Float, compressedBytes: Long, uncompressedBytes: Long) {
+                watch.alive()
                 val now = System.currentTimeMillis()
                 val p: Float
                 val speed: Long
@@ -310,10 +345,11 @@ object GameDownload {
             while (true) {
                 if (pauseRequested) {
                     Log.i(TAG, "paused after ${(System.currentTimeMillis() - t0) / 1000} s, ${bytes / 1_048_576} MiB")
-                    set(gen, Phase.Paused)
-                    return
+                    paused = true
+                    break
                 }
                 if (gen != generation) return
+                if (watch.stalled) { stalled = true; break }
                 // A failed file doesn't end the downloader's job: stop waiting, or the screen
                 // shows "Downloading… 0 %" forever (seen on the Thor, 2026-12-26).
                 if (failure != null) break
@@ -323,8 +359,17 @@ object GameDownload {
             failure = failure ?: e
         } finally {
             runCatching { dd.close() }
+            // close() only asks it to stop: wait until it has, so nothing writes after this.
+            job.cancel()
+            runBlocking { withTimeoutOrNull(10_000L) { job.join() } } ?: Log.w(TAG, "the downloader is slow to stop")
         }
-        failure?.let { set(gen, Phase.Failed, "Download failed: ${it.message ?: it.javaClass.simpleName}"); return }
+        if (paused) { set(gen, Phase.Paused); return }
+        if (stalled) {
+            Log.w(TAG, "stalled at ${bytes / 1_048_576} MiB, Steam connected: ${client.isConnected}")
+            set(gen, Phase.Failed, "Nothing came in from Steam for ${STALL_MS / 60_000} minutes. Check the Wi-Fi and try again.")
+            return
+        }
+        failure?.let { set(gen, Phase.Failed, failText(it)); return }
         set(gen, Phase.Checking, "Checking files…", 0f)
         val gid = verify(dir, depot, gen) ?: return
         File(dir, UNFINISHED_FILE).delete()
@@ -415,10 +460,19 @@ object GameDownload {
         return true
     }
 
-    /** Every file of the depot's newest saved manifest: exists, right size, SHA-1 matches. Returns the gid. */
+    /**
+     * The saved manifest to check against: the one the downloader just installed ([gid]), else the
+     * newest. Not simply the newest: when Steam goes back to an older version whose manifest is
+     * still here, the downloader reuses that file and the newest is the wrong version's.
+     */
+    internal fun manifestFile(cfg: File, depot: Int, gid: Long?): File? =
+        File(cfg, "${depot}_$gid.manifest").takeIf { gid != null && it.isFile }
+            ?: cfg.listFiles { f -> f.name.startsWith("${depot}_") && f.name.endsWith(".manifest") }?.maxByOrNull { it.lastModified() }
+
+    /** Every file of the depot's installed manifest: exists, right size, SHA-1 matches. Returns the gid. */
     private fun verify(dir: File, depot: Int, gen: Int): Long? {
         val cfg = File(dir, DepotDownloader.CONFIG_DIR)
-        val mf = cfg.listFiles { f -> f.name.startsWith("${depot}_") && f.name.endsWith(".manifest") }?.maxByOrNull { it.lastModified() }
+        val mf = manifestFile(cfg, depot, runCatching { DepotConfigStore.getInstance().installedManifestIDs[depot] }.getOrNull())
             ?: run { set(gen, Phase.Failed, "Steam sent no files for In Stars and Time. Try again in a minute."); return null }
         val manifest = DepotManifest.loadFromFile(mf.path) ?: run { set(gen, Phase.Failed, "Couldn't read ${mf.name}."); return null }
         // Symlinks have no content to hash (and shared storage can't hold them): not checked.

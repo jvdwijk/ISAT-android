@@ -417,7 +417,7 @@ private fun SteamPage(gameDir: String, first: FocusRequester) {
         // The top cards hold more lines, so their row gets more of the height.
         Row(Modifier.weight(1.3f), horizontalArrangement = Arrangement.spacedBy(gap)) {
             Card("ACCOUNT", Modifier.weight(1f).fillMaxHeight()) {
-                Line("Signed in as ${steam.account}", lines = 1)
+                Line("Signed in as ${steam.shownName}", lines = 1)
                 Line("Achievements on Steam: ${local.count { it in steam.onSteam }} of ${local.size}", Dim, small = true, lines = 1)
                 when {
                     steam.error != null -> Line(steam.error!!, Bad, small = true)

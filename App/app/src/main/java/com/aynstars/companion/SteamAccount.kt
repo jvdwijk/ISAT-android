@@ -19,6 +19,7 @@ import `in`.dragonbra.javasteam.steam.authentication.IChallengeUrlChanged
 import `in`.dragonbra.javasteam.steam.handlers.ClientMsgHandler
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.LogOnDetails
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.SteamUser
+import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.AccountInfoCallback
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.LoggedOnCallback
 import `in`.dragonbra.javasteam.steam.steamclient.SteamClient
 import `in`.dragonbra.javasteam.steam.steamclient.callbackmgr.CallbackManager
@@ -62,7 +63,10 @@ object SteamAccount {
     private const val LOGIN_ID = 0x41534154 // "ASAT" (Omori Dual Space uses "OMDS")
 
     data class State(
+        /** The login name; null = not signed in. For showing, use [shownName]. */
         val account: String? = null,
+        /** The Steam nickname, as Steam last sent it. */
+        val nickname: String? = null,
         val onSteam: Set<String> = emptySet(),
         val step: String = "",
         val qrUrl: String? = null,
@@ -76,7 +80,10 @@ object SteamAccount {
         val cloudAt: Long = 0L,
         /** Show as in-game on Steam while playing, which also counts play time ([SteamPresence]). */
         val playingOn: Boolean = true,
-    )
+    ) {
+        /** The nickname, or the login name while Steam has not sent one. */
+        val shownName get() = nickname?.takeIf { it.isNotBlank() } ?: account
+    }
 
     /** One session's work: achievements to send, and (with [saveDir]) a save sync. */
     private data class Job(val ids: List<String>, val saveDir: java.io.File? = null, val full: Boolean = false)
@@ -95,7 +102,7 @@ object SteamAccount {
         AchievementList.filesDir = filesDir
         AchievementList.assets = context.applicationContext.assets
         val login = loadLogin()
-        _state.value = State(account = login?.first, onSteam = p.getStringSet("onSteam", emptySet())!!.toSet(),
+        _state.value = State(account = login?.first, nickname = p.getString("nickname", null), onSteam = p.getStringSet("onSteam", emptySet())!!.toSet(),
             cloudOn = p.getBoolean("cloudOn", true), cloudAt = p.getLong("cloudAt", 0L),
             playingOn = p.getBoolean("playingOn", true))
     }
@@ -150,7 +157,7 @@ object SteamAccount {
 
     /** Forgets the login on this device (Steam still lists it under its signed-in devices until removed there). */
     fun signOut() {
-        prefs?.edit()?.remove("login")?.remove("onSteam")?.remove("cloudManifest")?.remove("cloudAt")?.apply()
+        prefs?.edit()?.remove("login")?.remove("nickname")?.remove("onSteam")?.remove("cloudManifest")?.remove("cloudAt")?.apply()
         runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(KEY_ALIAS) }
         // The account's achievement list and unlock times go too, so nothing of the account stays
         // behind (port of Omori Dual Space 0.6.64). Achievements then shows nwcompat's offline list.
@@ -326,13 +333,23 @@ object SteamAccount {
                         val res = session.pollingWaitForResult().get()
                         saveLogin(res.accountName, res.refreshToken)
                         login = res.accountName to res.refreshToken
-                        update { it.copy(account = res.accountName, step = "Approved. Signing in…", qrUrl = null) }
+                        // Maybe another account than before: its nickname comes with the sign-in.
+                        prefs?.edit()?.remove("nickname")?.apply()
+                        update { it.copy(account = res.accountName, nickname = null, step = "Approved. Signing in…", qrUrl = null) }
                         logOn(res.accountName, res.refreshToken)
                     } catch (e: Exception) {
                         update { it.copy(error = "Sign-in: ${e.message ?: e.javaClass.simpleName}") }
                         client.disconnect()
                     }
                 }.start()
+            }
+            // Steam sends this after every sign-in, so a changed nickname shows after the next sync.
+            manager.subscribe(AccountInfoCallback::class.java) { cb ->
+                val name = cb.personaName
+                if (name.isNotBlank() && signedIn) {
+                    prefs?.edit()?.putString("nickname", name)?.apply()
+                    update { it.copy(nickname = name) }
+                }
             }
             manager.subscribe(LoggedOnCallback::class.java) { cb ->
                 if (cb.result != EResult.OK) {

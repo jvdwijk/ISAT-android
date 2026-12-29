@@ -44,8 +44,8 @@ android {
         applicationId = "com.aynstars.companion"
         minSdk = 30
         targetSdk = 34
-        versionCode = 77
-        versionName = "0.2.7"
+        versionCode = 78
+        versionName = "0.2.8"
     }
 
     // One key for every build (debug included), so GitHub releases and builds from this PC

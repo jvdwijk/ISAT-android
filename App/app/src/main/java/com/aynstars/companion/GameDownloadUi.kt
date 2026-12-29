@@ -102,7 +102,7 @@ fun ColumnScope.DownloadStep(focus: FocusRequester) {
         }
         else -> {
             Text(
-                "Signed in to Steam as ${steam.account}. The game$size goes to Internal storage/${GameDownload.DOWNLOAD_DIR.name}. " +
+                "Signed in to Steam as ${steam.shownName}. The game$size goes to Internal storage/${GameDownload.DOWNLOAD_DIR.name}. " +
                     "Free: ${"%.1f".format(GameDownload.freeBytes(GameDownload.DOWNLOAD_DIR) / 1_073_741_824.0)} GB.",
                 fontSize = 15.sp, color = Dim,
             )

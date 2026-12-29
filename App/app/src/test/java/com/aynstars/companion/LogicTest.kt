@@ -188,6 +188,44 @@ class LogicTest {
         assertEquals(42L, s.installedGid)
     }
 
+    @Test fun aDownloadWithNoSignOfLifeCountsAsStalled() {
+        var now = 1000L
+        val watch = GameDownload.StallWatch(500L) { now }
+        now += 499; assertFalse(watch.stalled)
+        watch.alive()
+        now += 499; assertFalse(watch.stalled)
+        now += 1; assertTrue(watch.stalled)
+    }
+
+    @Test fun theFileCheckUsesTheInstalledManifest() {
+        val cfg = tmp.newFolder()
+        fun manifest(name: String, at: Long) = File(cfg, name).apply { writeText("x"); setLastModified(at) }
+        val old = manifest("7_100.manifest", 1_000_000L)
+        val new = manifest("7_200.manifest", 2_000_000L)
+        manifest("70_300.manifest", 3_000_000L) // another depot
+        manifest("7_200.manifest.sha", 4_000_000L)
+        assertEquals(old, GameDownload.manifestFile(cfg, 7, 100L)) // Steam went back a version
+        assertEquals(new, GameDownload.manifestFile(cfg, 7, 200L))
+        assertEquals(new, GameDownload.manifestFile(cfg, 7, null))
+        assertEquals(new, GameDownload.manifestFile(cfg, 7, Long.MAX_VALUE)) // the downloader's "none"
+        assertNull(GameDownload.manifestFile(cfg, 8, 100L))
+        assertNull(GameDownload.manifestFile(File(cfg, "missing"), 7, 100L))
+    }
+
+    @Test fun aLostConnectionIsNamed() {
+        val lost = java.util.concurrent.CancellationException()
+        assertTrue(GameDownload.failText(lost).startsWith("Lost the connection"))
+        assertTrue(GameDownload.failText(RuntimeException("x", lost)).startsWith("Lost the connection"))
+        assertEquals("Download failed: disk", GameDownload.failText(java.io.IOException("disk")))
+    }
+
+    @Test fun theNicknameShowsWhenSteamSentOne() {
+        assertEquals("Star", SteamAccount.State(account = "login", nickname = "Star").shownName)
+        assertEquals("login", SteamAccount.State(account = "login").shownName)
+        assertEquals("login", SteamAccount.State(account = "login", nickname = " ").shownName)
+        assertNull(SteamAccount.State().shownName)
+    }
+
     @Test fun aGameCopiedByHandIsReady() {
         GameDownload.scan(downloadDir())
         assertFalse(GameDownload.state.value.unfinished)
