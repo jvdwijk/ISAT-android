@@ -325,8 +325,11 @@ private fun Line(text: String, color: Color = Ink, small: Boolean = false, lines
  */
 @Composable
 fun SettingsPage(gameDir: String, start: SettingsTab, onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
     var tab by remember { mutableStateOf(start) }
+    // The list of backups, in place of STEAM & SAVES; BACK returns there.
+    var restoring by remember { mutableStateOf(false) }
+    val back = { if (restoring) restoring = false else onBack() }
+    BackHandler(onBack = back)
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         LauncherTabs.step.collect { s ->
@@ -335,7 +338,10 @@ fun SettingsPage(gameDir: String, start: SettingsTab, onBack: () -> Unit) {
         }
     }
     // Focus the page's first button whenever the page changes (A works right away).
-    LaunchedEffect(tab) { kotlinx.coroutines.delay(50); runCatching { first.requestFocus() } }
+    LaunchedEffect(tab, restoring) {
+        if (tab != SettingsTab.STEAM) restoring = false
+        kotlinx.coroutines.delay(50); runCatching { first.requestFocus() }
+    }
     var drag by remember { mutableStateOf(0f) }
     Box(
         Modifier.fillMaxSize().background(Night).pointerInput(Unit) {
@@ -352,7 +358,7 @@ fun SettingsPage(gameDir: String, start: SettingsTab, onBack: () -> Unit) {
         StarField(alpha = 0.4f)
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IsatButton("◂ BACK", onBack)
+                IsatButton("◂ BACK", back)
                 Spacer(Modifier.weight(1f))
                 Text("L2", fontSize = 13.sp, color = Dim)
                 Spacer(Modifier.width(12.dp))
@@ -376,7 +382,7 @@ fun SettingsPage(gameDir: String, start: SettingsTab, onBack: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             Box(Modifier.fillMaxSize()) {
                 when (tab) {
-                    SettingsTab.STEAM -> SteamPage(gameDir, first)
+                    SettingsTab.STEAM -> if (restoring) RestorePage(gameDir, first) else SteamPage(gameDir, first, onRestore = { restoring = true })
                     SettingsTab.MODS -> ModsPage(gameDir, first)
                 }
             }
@@ -385,7 +391,7 @@ fun SettingsPage(gameDir: String, start: SettingsTab, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SteamPage(gameDir: String, first: FocusRequester) {
+private fun SteamPage(gameDir: String, first: FocusRequester, onRestore: () -> Unit) {
     val steam by SteamAccount.state.collectAsState()
     var local by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(gameDir) { local = withContext(Dispatchers.IO) { AchievementList.localAchievements(gameDir) } }
@@ -407,7 +413,7 @@ private fun SteamPage(gameDir: String, first: FocusRequester) {
                 }
                 steam.error?.let { Line(it, Bad) }
             }
-            BackupsCard(gameDir, Modifier.fillMaxWidth(0.5f), null)
+            BackupsCard(gameDir, Modifier.fillMaxWidth(0.5f), null, onRestore)
         }
         return
     }
@@ -455,7 +461,7 @@ private fun SteamPage(gameDir: String, first: FocusRequester) {
                 IsatButton(if (steam.playingOn) "TURN OFF" else "TURN ON", onClick = { SteamAccount.setPlayingOn(!steam.playingOn) })
             }
             if (isDownloadDir(gameDir)) GameFilesCard(Modifier.weight(1f).fillMaxHeight())
-            BackupsCard(gameDir, Modifier.weight(1.1f).fillMaxHeight(), null, fill = true)
+            BackupsCard(gameDir, Modifier.weight(1.1f).fillMaxHeight(), null, onRestore, fill = true)
         }
     }
 }
@@ -519,28 +525,94 @@ private fun GameFilesCard(modifier: Modifier) {
 }
 
 @Composable
-private fun BackupsCard(gameDir: String, modifier: Modifier, focus: FocusRequester?, fill: Boolean = false) {
+private fun BackupsCard(gameDir: String, modifier: Modifier, focus: FocusRequester?, onRestore: () -> Unit, fill: Boolean = false) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var note by remember { mutableStateOf<String?>(null) }
-    var info by remember { mutableStateOf(SaveBackup.slotCount(gameDir) to SaveBackup.backups().firstOrNull()?.name) }
+    var note by remember { mutableStateOf(SaveBackup.autoError?.let { "Automatic backup failed: $it" to false }) }
+    var busy by remember { mutableStateOf(false) }
+    fun read() = Triple(SaveBackup.slotCount(gameDir), SaveBackup.newest()?.time, SaveBackup.all().isNotEmpty())
+    var info by remember { mutableStateOf(read()) }
     Card("BACKUPS", modifier) {
-        Line("${info.first} save${if (info.first == 1) "" else "s"} · " + (info.second?.let { "last backup $it" } ?: "no backup yet"), lines = 1)
-        note?.let { Line(it, Dim, small = true) }
+        // One column and two lines at most, so the buttons keep their height in the small card.
+        val n = note
+        Column {
+            if (n != null && !n.second) Line(n.first, Bad, small = true)
+            else {
+                Line("${slotsText(info.first)} · " + (info.second?.let { "last backup ${whenText(it)}" } ?: "no backup yet"), lines = 1)
+                Line(n?.first ?: "Automatic when you press PLAY", if (n != null) Good else Dim, small = true, lines = 1)
+            }
+        }
         if (fill) Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Not greyed out while busy: that would drop the controller's focus.
             IsatButton("BACK UP", focus = focus, onClick = {
+                if (busy) return@IsatButton
+                busy = true
                 scope.launch {
-                    note = withContext(Dispatchers.IO) { SaveBackup.backup(gameDir) } ?: "Backed up."
-                    info = SaveBackup.slotCount(gameDir) to SaveBackup.backups().firstOrNull()?.name
+                    val error = withContext(Dispatchers.IO) { SaveBackup.backup(gameDir) }
+                    note = (error ?: "Backed up.") to (error == null)
+                    info = read()
+                    busy = false
                 }
             })
-            IsatButton("RESTORE NEWEST", enabled = info.second != null, onClick = {
-                scope.launch {
-                    note = withContext(Dispatchers.IO) { SaveBackup.restoreNewest(gameDir) }
-                        ?: "Restored the newest backup (your previous saves were kept as a safety copy)."
-                    info = SaveBackup.slotCount(gameDir) to SaveBackup.backups().firstOrNull()?.name
+            IsatButton("RESTORE ›", enabled = info.third, onClick = { if (!busy) onRestore() })
+        }
+    }
+}
+
+private fun slotsText(n: Int) = "$n save${if (n == 1) "" else "s"}"
+
+/** Pick a backup to put back, newest first. The second press on the same one restores it. */
+@Composable
+private fun RestorePage(gameDir: String, first: FocusRequester) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val steam by SteamAccount.state.collectAsState()
+    var list by remember { mutableStateOf(SaveBackup.all()) }
+    var confirm by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    Card("RESTORE A BACKUP", Modifier.fillMaxSize()) {
+        val n = note
+        when {
+            n != null -> Line(n.first, if (n.second) Good else Bad)
+            // A sync could be writing the same files.
+            steam.running -> Line("Waiting for Steam to finish…", Dim)
+            else -> Line(
+                "This replaces all your saves. The ones you have now are kept as a backup in this list." +
+                    if (steam.account != null && steam.cloudOn) " Saves that aren't in the backup can come back from Steam Cloud." else "",
+                Dim,
+            )
+        }
+        val scroll = rememberScrollState()
+        Box(Modifier.weight(1f)) {
+            Column(Modifier.fillMaxSize().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (list.isEmpty()) Line("No backups yet.", Dim)
+                list.forEachIndexed { i, b ->
+                    val name = b.dir.name
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        IsatButton(
+                            if (confirm == name) "PRESS AGAIN" else "RESTORE",
+                            onClick = {
+                                if (busy || steam.running) return@IsatButton
+                                if (confirm != name) { confirm = name; note = null; return@IsatButton }
+                                confirm = null
+                                busy = true
+                                scope.launch {
+                                    val error = withContext(Dispatchers.IO) { SaveBackup.restore(gameDir, b) }
+                                    note = (error ?: "Restored the backup of ${whenText(b.time)}.") to (error == null)
+                                    list = SaveBackup.all()
+                                    busy = false
+                                }
+                            },
+                            Modifier.width(150.dp).onFocusChanged { if (it.isFocused && confirm != name) confirm = null },
+                            focus = if (i == 0) first else null,
+                        )
+                        Text(whenText(b.time), Modifier.width(130.dp), fontSize = 15.sp, maxLines = 1)
+                        Text(slotsText(b.slots), Modifier.width(80.dp), fontSize = 14.sp, color = Dim, maxLines = 1)
+                        Text(b.kind.label, fontSize = 14.sp, color = Dim, maxLines = 1)
+                    }
                 }
-            })
+            }
+            MoreEdges(scroll)
         }
     }
 }

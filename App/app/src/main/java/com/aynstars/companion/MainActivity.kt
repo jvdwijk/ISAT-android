@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,7 +77,7 @@ class MainActivity : ComponentActivity() {
                         onGrantStorage = {
                             startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
                         },
-                        onPlay = ::launchGame,
+                        onPlay = ::play,
                         setHint = { hint.value = it },
                     )
                 }
@@ -106,6 +107,17 @@ class MainActivity : ComponentActivity() {
         bottom?.dismiss()
         bottom = null
         super.onStop()
+    }
+
+    /** PLAY: the saves are backed up first, before the game can write to them. */
+    private fun play() {
+        if (leaving) return
+        leaving = true
+        val dir = Prefs(this).gameDir
+        lifecycleScope.launch {
+            if (dir != null) withContext(Dispatchers.IO) { SaveBackup.auto(dir) }
+            launchGame()
+        }
     }
 
     private fun launchGame() {

@@ -3,6 +3,14 @@
 Each release on GitHub uses its section here as its notes (`tools/release.sh`). Write new
 changes under `## Unreleased`; rename it to `## [<version>] - <date>` when releasing.
 
+## Unreleased
+
+- Your saves are backed up by themselves when you press PLAY, if they changed since the last backup.
+  The newest 10 automatic backups are kept; backups you make yourself are never removed.
+- STEAM & SAVES → BACKUPS → RESTORE now shows every backup with its date, so you can pick which one
+  to put back. The copies made before a restore or a cloud sync are in the list too.
+- A backup that couldn't be finished no longer shows up as one.
+
 ## [0.2.8] - 2026-12-29
 
 - A game download or update that stopped halfway shows RESUME instead of PLAY, also after

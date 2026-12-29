@@ -26,11 +26,10 @@ show you: battles by touch, a map, your party, your pockets and the dialogue so 
 - Side bars with a drifting night sky or a blurred copy of the picture. A 60 fps cap keeps the Thor cool and quiet.
 - Optional mods, such as the 16:9 widescreen mod. Your game folder is never changed, so with
   a mod off you play the original game.
-- All extras can be switched on or off in the game's own OPTIONS menu, under **Thor**.
+- All extras can be switched on or off in the game's own OPTIONS menu, under **Companion**.
 
 ### Bottom screen: the companion
-- **Battles:** turn order, a card per foe with how much each hand sign hurts it, skill hints,
-  and commands by touch.
+- **Battles:** turn order, and commands, skills and items by touch.
 - **Map** with fog of war per room, save points and people to talk to. Pinch to zoom, drag
   to look around.
 - **Party:** stats and gear, with a preview before you equip.
@@ -47,7 +46,8 @@ It only ever shows what your save has already seen, so it won't spoil anything.
 - Achievements are sent to your own Steam account, with an Achievements screen on the title.
 - Steam Cloud saves, shared with the game on your PC.
 - Steam shows you as playing In Stars and Time.
-- Back up and restore your saves on the device.
+- Save backups on the device: made by themselves when you press PLAY and your saves changed (the
+  newest 10 are kept), or by hand. Pick any of them to restore.
 
 ## Requirements
 - AYN Thor (Android 11 or newer). Other dual-screen devices are untested.
@@ -80,10 +80,10 @@ Then press **PLAY**.
 | A | Confirm, talk, advance text |
 | B | Cancel |
 | START | Open and close the menu |
-| R2 | Fast forward on / off (set the speed in OPTIONS → Thor) |
+| R2 | Fast forward on / off (set the speed in OPTIONS → Companion) |
 | SELECT | Dialogue backlog on the bottom screen |
 | D-pad and the other buttons | As in In Stars and Time with a controller |
-| Touch, top screen | Menus, the title, saves, answers, foes (OPTIONS → Thor → Touch) |
+| Touch, top screen | Menus, the title, saves, answers, foes (OPTIONS → Companion → Touch) |
 | Touch, bottom screen | The companion: battle commands, tabs, gear, items |
 
 ## Mods

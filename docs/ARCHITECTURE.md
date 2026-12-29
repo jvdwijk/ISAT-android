@@ -89,7 +89,7 @@ are the same as before the split. Shared helpers hang off one global object, `as
 | Input | `asat-thor-pad`, `asat-rumble`, `asat-activity` | Copy the Thor's buttons into nwcompat's virtual gamepad every time the game polls. Rumble goes back to Android. Idle detection for Dim When Idle. |
 | Core | `asat-speed`, `asat-60fps`, `asat-keep-frame`, `asat-pause-audio`, `asat-quit`, `asat-config-loaded` | Fast forward on R2, a 60 fps draw cap on the Thor's 120 Hz screen, the last frame kept while loading, music paused on sleep, quitting back to the launcher. |
 | Screen | `asat-scale`, `asat-sidebars`, `asat-wide-windows`, `asat-view-log` | Fit the picture to the top screen, the STARS or BLUR side bars and clock, and the fixes the 16:9 mod needs. |
-| Options | `asat-options` | Our settings, as a **Thor** category inside the game's own OPTIONS menu, stored in the game's config. |
+| Options | `asat-options` | Our settings, as a **Companion** category inside the game's own OPTIONS menu, stored in the game's config. |
 | Touch | `asat-touch`, `asat-touch-menu`, `asat-touch-options`, `asat-touch-files`, `asat-tap-foes` | The Touch setting: menus, the title, the save list, answers, options, gear, and tapping a foe to target it. |
 | Battle | `asat-battle-lists` | Battle state and commands from the bottom screen. |
 | Story | `asat-backlog`, `asat-auto-text`, `asat-story` | Dialogue history, Auto Text, and spotting story scenes so the bottom screen can go quiet. |
@@ -115,7 +115,7 @@ All Kotlin is in `App/app/src/main/java/com/aynstars/companion/`.
 | `SteamAccount.kt` | Steam QR sign-in. The login token is encrypted with an Android Keystore key. |
 | `SteamPresence.kt`, `SaveCloud.kt` | "In-Game: In Stars and Time" with play time, and Steam Cloud saves. |
 | `AchievementList.kt`, `AchievementCard.kt` | The achievement list, from Steam or nwcompat, and the card a new one shows on the bottom screen. |
-| `SaveBackup.kt` | Back up saves on the device, and restore them. |
+| `SaveBackup.kt` | Back up saves on the device (by itself at PLAY, or by hand), and restore a chosen one. |
 | `Updater.kt` | Check GitHub Releases for a newer version. Install only an APK signed with the same key. |
 | `ViewLog.kt` | A small diary of picture-size changes, for debugging the scaling. |
 

@@ -226,6 +226,76 @@ class LogicTest {
         assertNull(SteamAccount.State().shownName)
     }
 
+    // ── Save backups ────────────────────────────────────────────────────────
+
+    private fun backupGame(): Pair<File, File> {
+        SaveBackup.root = File(tmp.newFolder(), "save-backups")
+        val game = tmp.newFolder()
+        return game to File(game, "save").apply { mkdirs() }
+    }
+
+    @Test fun playBacksUpOnlyChangedSaves() {
+        val (game, save) = backupGame()
+        File(save, "config.rpgsave").writeText("c")
+        SaveBackup.auto(game.path)
+        assertEquals(0, SaveBackup.all().size) // no slots yet
+        File(save, "file1.rpgsave").writeText("one")
+        SaveBackup.auto(game.path)
+        File(save, "nwcompat.json").writeText("changes by itself")
+        SaveBackup.auto(game.path)
+        assertEquals(listOf(SaveBackup.Kind.AUTO), SaveBackup.all().map { it.kind })
+        File(save, "file1.rpgsave").writeText("two")
+        SaveBackup.auto(game.path)
+        assertEquals(2, SaveBackup.all().size)
+        save.listFiles()!!.forEach { it.delete() } // lost saves never push backups out
+        SaveBackup.auto(game.path)
+        assertEquals(2, SaveBackup.all().size)
+        assertNull(SaveBackup.autoError)
+    }
+
+    @Test fun onlyOldAutomaticBackupsAreRemoved() {
+        val (game, save) = backupGame()
+        fun old(name: String) = File(SaveBackup.root, name).apply { mkdirs(); File(this, "file1.rpgsave").writeText(name) }
+        val mine = old("2020-01-01_00-00-00")
+        val cloud = old("before-cloud_2020-01-01_00-00-00")
+        val other = old("auto_notes")
+        for (i in 10..21) old("auto_2021-01-${i}_00-00-00")
+        File(save, "file1.rpgsave").writeText("now")
+        SaveBackup.auto(game.path)
+        val autos = SaveBackup.all().filter { it.kind == SaveBackup.Kind.AUTO }
+        assertEquals(SaveBackup.KEEP_AUTO, autos.size)
+        assertEquals("now", File(autos.first().dir, "file1.rpgsave").readText())
+        assertEquals("2021-01-13_00-00-00", autos.last().stamp)
+        assertTrue(mine.exists() && cloud.exists() && other.exists())
+    }
+
+    @Test fun restorePutsTheChosenBackupBack() {
+        val (game, save) = backupGame()
+        val slot = File(save, "file1.rpgsave").apply { writeText("first") }
+        assertNull(SaveBackup.backup(game.path))
+        slot.writeText("second")
+        assertNull(SaveBackup.backup(game.path)) // same second: still its own folder
+        slot.writeText("third")
+        File(save, "file2.rpgsave").writeText("extra")
+        assertNull(SaveBackup.restore(game.path, SaveBackup.all().last()))
+        assertEquals("first", slot.readText())
+        assertEquals(listOf("file1.rpgsave"), save.list()!!.toList())
+        val safety = SaveBackup.all().single { it.kind == SaveBackup.Kind.BEFORE_RESTORE }
+        assertNull(SaveBackup.restore(game.path, safety)) // and back again
+        assertEquals("third", slot.readText())
+        assertTrue(File(save, "file2.rpgsave").exists())
+    }
+
+    @Test fun aHalfMadeBackupIsNotListed() {
+        val (game, save) = backupGame()
+        File(SaveBackup.root, "auto_2021-01-01_00-00-00.part").apply { mkdirs(); File(this, "file1.rpgsave").writeText("half") }
+        assertEquals(0, SaveBackup.all().size)
+        SaveBackup.root = tmp.newFile() // can't be written into
+        File(save, "file1.rpgsave").writeText("one")
+        SaveBackup.auto(game.path)
+        assertTrue(SaveBackup.autoError != null)
+    }
+
     @Test fun aGameCopiedByHandIsReady() {
         GameDownload.scan(downloadDir())
         assertFalse(GameDownload.state.value.unfinished)

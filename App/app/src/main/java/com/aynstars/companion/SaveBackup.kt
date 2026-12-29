@@ -6,47 +6,115 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Save backup / restore (comfort item). The game saves into its own `www/save` folder
- * (file1.rpgsave …, global.rpgsave, config.rpgsave, persistent.rpgsave, nwcompat.json); a
- * backup is a dated copy of that folder next to the game. Restore takes the newest backup,
- * keeps a safety copy of what it replaces, and is refused while the game is open.
+ * Save backup / restore. The game saves into its own `www/save` folder (file1.rpgsave …,
+ * global.rpgsave, config.rpgsave, filePersistent.rpgsave, nwcompat.json); a backup is a dated
+ * copy of that folder next to the game. One is made by itself at every PLAY when the saves
+ * changed ([auto], the newest [KEEP_AUTO] are kept); the player's own are never cleaned up.
+ * A restore keeps a safety copy of what it replaces and is refused while the game is open.
  */
 object SaveBackup {
-    private const val ROOT = "/storage/emulated/0/InStarsAndTime/save-backups"
-    private const val SAFETY_PREFIX = "before-restore_"
-    private val stamp get() = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
+    const val KEEP_AUTO = 10
+    internal var root = File("/storage/emulated/0/InStarsAndTime/save-backups") // unit tests use their own
+    private const val PART = ".part"
+    private const val FORMAT = "yyyy-MM-dd_HH-mm-ss"
+    private val NAME = Regex("""(auto_|before-restore_|before-cloud_|)(\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d)""")
+    private val SLOT = Regex("""file\d+\.rpgsave""")
+
+    enum class Kind(val prefix: String, val label: String) {
+        AUTO("auto_", "Automatic"),
+        MANUAL("", "Made by you"),
+        BEFORE_RESTORE("before-restore_", "Before a restore"),
+        BEFORE_CLOUD("before-cloud_", "Before a cloud sync"),
+    }
+
+    class Backup(val dir: File, val kind: Kind, val stamp: String, val slots: Int) {
+        val time: Long get() = runCatching { SimpleDateFormat(FORMAT, Locale.US).parse(stamp)!!.time }.getOrDefault(0L)
+    }
+
+    /** Why the last automatic backup failed; null when it went fine. */
+    @Volatile var autoError: String? = null
+        private set
 
     private fun saveDir(gameDir: String) = File(gameDir, "save")
-    private fun files(dir: File) = dir.listFiles()?.filter { it.isFile } ?: emptyList()
+    private fun files(dir: File) = dir.listFiles()?.filter { it.isFile && !it.name.endsWith(".tmp") } ?: emptyList()
+    private fun slots(dir: File) = files(dir).count { SLOT.matches(it.name) }
 
-    /** Dated backups, newest first (safety copies left out). */
-    fun backups(): List<File> = File(ROOT).listFiles()
-        ?.filter { it.isDirectory && !it.name.startsWith("before-") && files(it).isNotEmpty() }
-        ?.sortedByDescending { it.name } ?: emptyList()
+    /** Every backup, safety copies too, newest first. */
+    fun all(): List<Backup> = (root.listFiles() ?: emptyArray()).mapNotNull { d ->
+        val m = NAME.matchEntire(d.name) ?: return@mapNotNull null
+        if (!d.isDirectory || files(d).isEmpty()) return@mapNotNull null
+        Backup(d, Kind.values().first { it.prefix == m.groupValues[1] }, m.groupValues[2], slots(d))
+    }.sortedByDescending { it.stamp }
+
+    /** The newest real backup (not a safety copy). */
+    fun newest(): Backup? = all().firstOrNull { it.kind == Kind.AUTO || it.kind == Kind.MANUAL }
 
     /** Number of save slots in use right now. */
-    fun slotCount(gameDir: String): Int = files(saveDir(gameDir)).count { Regex("""file\d+\.rpgsave""").matches(it.name) }
+    fun slotCount(gameDir: String): Int = slots(saveDir(gameDir))
 
-    /** Null when done, else a short reason. */
+    /** The player's own backup. Null when done, else a short reason. */
     fun backup(gameDir: String): String? {
         val src = files(saveDir(gameDir))
         if (src.isEmpty()) return "No saves yet."
-        return copyAll(src, File(ROOT, stamp))
+        return snapshot(src, Kind.MANUAL.prefix)
     }
 
-    fun restoreNewest(gameDir: String): String? {
+    /**
+     * At PLAY, before the game opens. Nothing to do without save slots (an emptied folder must
+     * not push good backups out) or when the newest backup already holds the same saves. A
+     * failure never stops the game: BACKUPS shows it ([autoError]).
+     */
+    fun auto(gameDir: String) {
+        autoError = try {
+            val src = files(saveDir(gameDir))
+            if (src.none { SLOT.matches(it.name) } || newest()?.let { same(src, files(it.dir)) } == true) null
+            else snapshot(src, Kind.AUTO.prefix).also { if (it == null) prune() }
+        } catch (e: Exception) {
+            e.message ?: "Copy failed."
+        }
+    }
+
+    /** Null when done, else a short reason. */
+    fun restore(gameDir: String, from: Backup): String? {
         if (GameActivity.resumable) return "Close the game first (quit from its menu)."
-        val newest = backups().firstOrNull() ?: return "No backup found."
+        val src = files(from.dir)
+        if (src.isEmpty()) return "That backup is gone."
         val dir = saveDir(gameDir)
         val current = files(dir)
-        if (current.isNotEmpty()) copyAll(current, File(ROOT, SAFETY_PREFIX + stamp))?.let { return "Safety copy failed: $it" }
+        if (current.isNotEmpty()) snapshot(current, Kind.BEFORE_RESTORE.prefix)?.let { return "Safety copy failed: $it" }
+        copyAll(src, dir)?.let { return "Restore failed: $it" }
         // Slots that aren't in the backup would otherwise survive the restore.
-        current.filter { it.name.endsWith(".rpgsave") }.forEach { it.delete() }
-        return copyAll(files(newest), dir)
+        val names = src.map { it.name }.toSet()
+        current.filter { it.name.endsWith(".rpgsave") && it.name !in names }.forEach { it.delete() }
+        return null
     }
 
-    /** A safety copy of [saveDir] (e.g. before Steam Cloud saves replace files). Null when done. */
-    fun safetyCopy(saveDir: File, prefix: String): String? = copyAll(files(saveDir), File(ROOT, prefix + stamp))
+    /** A safety copy of [saveDir] (before Steam Cloud saves replace files). Null when done. */
+    fun safetyCopy(saveDir: File, prefix: String): String? = snapshot(files(saveDir), prefix)
+
+    /** Only the saves count: nwcompat.json changes by itself. */
+    private fun same(a: List<File>, b: List<File>): Boolean {
+        fun saves(l: List<File>) = l.filter { it.name.endsWith(".rpgsave") }.associateBy { it.name }
+        val x = saves(a)
+        val y = saves(b)
+        return x.keys == y.keys && x.all { (n, f) -> f.readBytes().contentEquals(y.getValue(n).readBytes()) }
+    }
+
+    /** Only the app's own automatic backups, by their exact name. */
+    private fun prune() = all().filter { it.kind == Kind.AUTO }.drop(KEEP_AUTO).forEach { it.dir.deleteRecursively() }
+
+    /** Copies under a temporary name first, so a half-made backup never shows up as one. */
+    private fun snapshot(src: List<File>, prefix: String): String? {
+        var t = System.currentTimeMillis()
+        fun target() = File(root, prefix + SimpleDateFormat(FORMAT, Locale.US).format(Date(t)))
+        while (target().exists()) t += 1000
+        val to = target()
+        val part = File(root, to.name + PART)
+        part.deleteRecursively()
+        val error = copyAll(src, part) ?: if (part.renameTo(to)) null else "Couldn't write ${to.name}."
+        if (error != null) part.deleteRecursively()
+        return error
+    }
 
     private fun copyAll(src: List<File>, to: File): String? = try {
         to.mkdirs()

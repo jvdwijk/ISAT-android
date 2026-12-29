@@ -40,16 +40,16 @@ Heads up:
   - Side bars with a drifting night sky or a blurred copy of the picture, with a clock and battery.
   - A 60 fps cap keeps the Thor cool and quiet on its 120 Hz screen.
   - Optional mods, such as the 16:9 widescreen mod. Your game folder is never changed.
-  - All extras are switched on or off in the game's own OPTIONS menu, under Thor.
+  - All extras are switched on or off in the game's own OPTIONS menu, under Companion.
 - **Bottom screen: the companion.**
-  - Battles: turn order, how much each hand sign hurts each foe, skill hints, and commands by touch.
+  - Battles: turn order, and commands, skills and items by touch.
   - Map with fog of war per room, save points and people to talk to. Pinch to zoom.
   - Party: stats and gear, with a preview before you equip.
   - Pocket: everything you carry, in the game's own categories. Use items on a party member with one tap.
   - The dialogue so far during story scenes, and a quiet screen when the top needs your eyes.
 - **Steam (optional).** Sign in with a QR code (your password never touches the app). Achievements go to your own Steam account, saves sync with Steam Cloud, and Steam shows you as playing.
 - **Updates itself.** New versions show up on the start screen; one tap installs them.
-- **Save backup** on the device.
+- **Save backups** on the device, made by themselves when you press PLAY. Pick any of them to restore.
 
 ## Requirements
 
@@ -70,4 +70,4 @@ Troubleshooting is in the [README](https://github.com/jvdwijk/ISAT-android#readm
 
 - Recommended: the [16:9 Widescreen mod](https://www.nexusmods.com/instarsandtime/mods/19) by Sobek061 fills the Thor's top screen. Download its zip, then MODS → + ADD ZIP → TURN ON in the app. Setup steps are in the [README](https://github.com/jvdwijk/ISAT-android#mods).
 - Controls: A confirms, B cancels, START opens the menu, R2 toggles fast forward, SELECT opens the dialogue backlog.
-- Turn extras on or off under OPTIONS → Thor in the game.
+- Turn extras on or off under OPTIONS → Companion in the game.
