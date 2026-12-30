@@ -3,7 +3,7 @@
 Each release on GitHub uses its section here as its notes (`tools/release.sh`). Write new
 changes under `## Unreleased`; rename it to `## [<version>] - <date>` when releasing.
 
-## Unreleased
+## [0.3.1] - 2026-12-30
 
 - The app now also works on handhelds with one screen. While you walk, SELECT or the handle at the
   right edge opens the companion as a panel over the game. It steps aside for dialogue, scenes and

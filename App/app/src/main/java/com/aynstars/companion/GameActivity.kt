@@ -228,12 +228,10 @@ class GameActivity : ComponentActivity() {
             .setCancelable(false)
             .show()
         // Set here, not above: a button set there closes the message, and Restart is still needed after sharing.
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { b ->
-            b.isEnabled = false
-            lifecycleScope.launch {
-                ProblemReport.share(this@GameActivity)
-                b.isEnabled = true
-            }
+        // Not greyed out meanwhile: that would hand the controller's focus to Quit.
+        var report: kotlinx.coroutines.Job? = null
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            if (report?.isActive != true) report = lifecycleScope.launch { ProblemReport.share(this@GameActivity) }
         }
     }
 
