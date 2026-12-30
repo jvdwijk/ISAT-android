@@ -120,7 +120,7 @@ class GameActivity : ComponentActivity() {
         wide = mods.wide
         if (mods.mods.isNotEmpty()) ViewLog.add("app", "mods on: " + mods.mods.joinToString { it.name })
         val nwcompat = NwCompatBridge(gameDir, filesDir.path, "", BuildConfig.VERSION_NAME, mods)
-        val view = GameWebView(this, gameDir, nwcompat, asat, mods)
+        val view = GameWebView(this, gameDir, nwcompat, asat, mods, ::onGameGone)
         webView = view
         root = FrameLayout(this).apply {
             setBackgroundColor(android.graphics.Color.BLACK)
@@ -201,12 +201,31 @@ class GameActivity : ComponentActivity() {
 
     override fun onDestroy() {
         if (current === this) current = null
+        dropWebView()
+        super.onDestroy()
+    }
+
+    private fun dropWebView() {
         webView?.let {
             (it.parent as? ViewGroup)?.removeView(it)
             it.destroy()
         }
         webView = null
-        super.onDestroy()
+    }
+
+    /** The game page died: say so, and offer to start it again, instead of closing without a word. */
+    private fun onGameGone(crashed: Boolean) {
+        ViewLog.add("app", "game page gone, crashed=$crashed")
+        dropWebView()
+        pad.reset()
+        if (isFinishing || isDestroyed) return
+        AlertDialog.Builder(this)
+            .setTitle("The game stopped")
+            .setMessage("It crashed or ran out of memory. Restart to continue from your last save.")
+            .setPositiveButton("Restart") { _, _ -> recreate() }
+            .setNegativeButton("Quit") { _, _ -> finishAndRemoveTask() }
+            .setCancelable(false)
+            .show()
     }
 
     /** The display for the companion, null on a device with one screen. */

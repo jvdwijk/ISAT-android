@@ -128,6 +128,10 @@ nwcompat.patches.push({
                 console.warn("asat: renderer with preserveDrawingBuffer failed", e);
                 this._renderer = null;
             }
+            // As the engine's own _createRenderer does: free pictures the screen no longer uses at
+            // the next check. PIXI's default keeps them for 3600 drawn frames; a long session filled
+            // the web page's 32-bit memory that way and crashed (player, 2026-12-30).
+            if (this._renderer && this._renderer.textureGC) this._renderer.textureGC.maxIdle = 1;
             // The zoom bug (player 2026-12-18, found 0.1.13): PIXI's accessibility manager puts a
             // hidden "enable accessibility" button in the page. The d-pad can move focus onto it;
             // then PIXI adds an overlay the size of the game's own picture (816×624, or 1120×630

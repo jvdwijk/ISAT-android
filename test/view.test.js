@@ -46,6 +46,11 @@ test("the renderer keeps its last frame, on the game's canvas at the game's size
     assert.ok(Graphics._renderer);
 });
 
+test("pictures no longer on screen are freed at the next check, as in the engine", () => {
+    const { Graphics } = keepFrame(class { constructor() { this.textureGC = { maxIdle: 3600 }; } });
+    assert.equal(Graphics._renderer.textureGC.maxIdle, 1);
+});
+
 test("PIXI's accessibility overlay is switched off, and can be destroyed again safely", () => {
     for (const fails of [false, true]) {
         let destroyed = 0;

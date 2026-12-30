@@ -7,6 +7,7 @@ import android.util.Log
 import android.view.View
 import android.webkit.ConsoleMessage
 import android.webkit.MimeTypeMap
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -31,6 +32,8 @@ class GameWebView(
     nwcompat: NwCompatBridge,
     asat: AsatBridge,
     mods: ModLayer,
+    /** The game page's process is gone (crash or out of memory); this view is dead. */
+    onGone: (crashed: Boolean) -> Unit,
 ) : WebView(context) {
 
     init {
@@ -40,7 +43,7 @@ class GameWebView(
         addJavascriptInterface(asat, "asatNative")
         addJavascriptInterface(mods, "asatMods")
 
-        webViewClient = GameClient(context.assets, gameDir, mods)
+        webViewClient = GameClient(context.assets, gameDir, mods, onGone)
         webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(m: ConsoleMessage): Boolean {
                 val line = "${m.message()} (${m.sourceId()?.substringAfterLast('/')}:${m.lineNumber()})"
@@ -76,9 +79,21 @@ class GameWebView(
 
     fun start() = loadUrl("http://game/index.html")
 
-    private class GameClient(private val assets: AssetManager, gameDir: String, private val mods: ModLayer) : WebViewClient() {
+    private class GameClient(
+        private val assets: AssetManager,
+        gameDir: String,
+        private val mods: ModLayer,
+        private val onGone: (Boolean) -> Unit,
+    ) : WebViewClient() {
         private val game = File(gameDir)
         private val assetFiles: Set<String> = listAssets(assets, "")
+
+        // Without this Android closes the whole app when the page's process dies.
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            Log.e(TAG, "game page gone, crashed=${detail.didCrash()}")
+            onGone(detail.didCrash())
+            return true
+        }
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             if (request.url.host != "game") return null

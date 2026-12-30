@@ -489,8 +489,6 @@ private fun GameFilesCard(modifier: Modifier) {
             // Short lines: the card is a third of the row and the game's font is wide (0.2.2 screenshot).
             mine && dl.running -> {
                 Line(downloadLine(dl), lines = 2)
-                Spacer(Modifier.weight(1f))
-                if (dl.phase != GameDownload.Phase.Checking) IsatButton("PAUSE", onClick = { GameDownload.pause() })
             }
             dl.installedGid != 0L -> {
                 Column {
@@ -504,8 +502,6 @@ private fun GameFilesCard(modifier: Modifier) {
                     )
                     Line("Saves and mods stay.", Dim, small = true, lines = 1)
                 }
-                Spacer(Modifier.weight(1f))
-                IsatButton(if (dl.updateAvailable) "UPDATE" else "CHECK FILES", onClick = { error = null; start() })
             }
             else -> {
                 // One column: a gap fewer than two lines, so the button fits the card's height.
@@ -520,10 +516,29 @@ private fun GameFilesCard(modifier: Modifier) {
                     )
                     Line("Saves and mods stay.", Dim, small = true, lines = 1)
                 }
-                Spacer(Modifier.weight(1f))
-                IsatButton(if (paused || dl.unfinished) "RESUME" else "CHECK WITH STEAM", onClick = { error = null; start() })
             }
         }
+        Spacer(Modifier.weight(1f))
+        // One button for every state: a new one per state would drop the controller's focus, and the
+        // next A then left the page. CHECKING… does nothing but isn't greyed out, for the same reason.
+        val running = mine && dl.running
+        val checking = running && dl.phase == GameDownload.Phase.Checking
+        IsatButton(
+            when {
+                checking -> "CHECKING…"
+                running -> "PAUSE"
+                dl.installedGid != 0L -> if (dl.updateAvailable) "UPDATE" else "CHECK FILES"
+                paused || dl.unfinished -> "RESUME"
+                else -> "CHECK WITH STEAM"
+            },
+            onClick = {
+                when {
+                    checking -> Unit
+                    running -> GameDownload.pause()
+                    else -> { error = null; start() }
+                }
+            },
+        )
         // A reason it couldn't start wins over the last run's failure.
         (error ?: dl.message?.takeIf { mine && dl.phase == GameDownload.Phase.Failed })?.let { Line(it, Bad, small = true) }
     }
