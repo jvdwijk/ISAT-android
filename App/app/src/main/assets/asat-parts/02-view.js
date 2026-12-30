@@ -145,3 +145,29 @@ nwcompat.patches.push({
         };
     },
 });
+
+// 1i. Answers drawn over each other (player, 2026-12-30). The game notes how many lines an answer
+//     took when it wraps, but finds that note by the answer's raw text. An answer that comes from a
+//     variable (\v[n]) never matches, so it counts as one line and the next answer is drawn over its
+//     second. The note it can't place gets an empty name, which also hides the notes after it.
+nwcompat.patches.push({
+    stage: "onload",
+    target: "common",
+    name: "asat-choice-lines",
+    patch: () => {
+        const calcLines = Window_ChoiceList.prototype.calcLines;
+        if (!calcLines) return;
+        Window_ChoiceList.prototype.calcLines = function (index) {
+            const lines = calcLines.apply(this, arguments);
+            const raw = $gameMessage.choices()[index];
+            const notes = this._choicesRec;
+            if (lines !== 1 || !raw || !notes) return lines;
+            let text = raw;
+            for (let i = 0; i < 5 && /\\v\[\d+\]/i.test(text); i++) {
+                text = text.replace(/\\v\[(\d+)\]/gi, (_, n) => $gameVariables.value(Number(n)));
+            }
+            const key = Object.keys(notes).find((k) => k && notes[k] > 1 && text.includes(k));
+            return key ? notes[key] : lines;
+        };
+    },
+});

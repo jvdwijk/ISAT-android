@@ -10,7 +10,7 @@ const { ASSETS, scriptOrder, partFiles, load, plain } = require("./harness");
 // The order matters: patches of the same stage run in this order, and a later patch wraps the
 // methods an earlier one already wrapped. A change here should be on purpose.
 const PATCHES = [
-    "asat-thor-pad", "asat-speed", "asat-scale", "asat-wide-windows", "asat-view-log", "asat-big-images", "asat-sidebars",
+    "asat-thor-pad", "asat-speed", "asat-scale", "asat-wide-windows", "asat-view-log", "asat-big-images", "asat-choice-lines", "asat-sidebars",
     "asat-activity", "asat-rumble", "asat-quit", "asat-pause-audio", "asat-keep-frame",
     "asat-config-loaded", "asat-options", "asat-battle-lists", "asat-tap-foes", "asat-touch",
     "asat-touch-options", "asat-touch-files", "asat-touch-menu", "asat-backlog", "asat-auto-text",

@@ -87,3 +87,21 @@ test("a frame without a game update isn't drawn; several updates draw once", () 
     SceneManager.renderScene();
     assert.deepEqual(calls, [["render", true], ["update", true, 7], ["update", true, 8], ["render", true, 9]]);
 });
+
+test("an answer from a variable that wraps gets the lines it takes, so the next isn't drawn over it", () => {
+    const ctx = load();
+    // As the game's own: finds a note by the raw text, and stops at the empty one.
+    class Window_ChoiceList {
+        calcLines(i) {
+            const key = Object.keys(this._choicesRec).find((k) => choices[i].includes(k));
+            return key ? this._choicesRec[key] : 1;
+        }
+    }
+    const choices = ["Short", "Long one", '"\\v[7]"<<v[1] < 2>>', "After it", "Last"];
+    const vars = { 7: "From \\V[8]", 8: "a variable" };
+    set(ctx, { Window_ChoiceList, $gameMessage: { choices: () => choices }, $gameVariables: { value: (n) => vars[n] } });
+    patch(ctx, "asat-choice-lines");
+    const w = new Window_ChoiceList();
+    w._choicesRec = { _doneList: ["Short"], "Long one": 2, '"From a variable"': 2, "": 2, "After it": 3 };
+    assert.deepEqual([0, 1, 2, 3, 4].map((i) => w.calcLines(i)), [1, 2, 2, 3, 1]);
+});

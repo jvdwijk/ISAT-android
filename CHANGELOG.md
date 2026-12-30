@@ -20,6 +20,7 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
 - Fixed a crash in long sessions: pictures the game no longer showed stayed in memory too long, until
   a new song or picture didn't fit anymore.
 - If the game does stop, the app now says so and offers to restart it, instead of closing.
+- Answers in a conversation no longer overlap when one of them takes two lines.
 
 ## [0.2.8] - 2026-12-29
 
