@@ -22,6 +22,9 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
 - Fixed a crash in long sessions: pictures the game no longer showed stayed in memory too long, until
   a new song or picture didn't fit anymore.
 - If the game does stop, the app now says so and offers to restart it, instead of closing.
+- New: REPORT A PROBLEM, on the start screen and in the message when the game stops. It makes one
+  text file with the app's log and opens Android's share menu; you pick where it goes. Your Steam
+  login, account name and saves are not in it.
 - Answers in a conversation no longer overlap when one of them takes two lines.
 - Answers no longer appear over the portrait when its picture loads a moment later.
 - The dialogue on the companion screen now reads from top to bottom, with the newest line at the

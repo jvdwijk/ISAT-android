@@ -219,13 +219,22 @@ class GameActivity : ComponentActivity() {
         dropWebView()
         pad.reset()
         if (isFinishing || isDestroyed) return
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("The game stopped")
             .setMessage("It crashed or ran out of memory. Restart to continue from your last save.")
             .setPositiveButton("Restart") { _, _ -> recreate() }
             .setNegativeButton("Quit") { _, _ -> finishAndRemoveTask() }
+            .setNeutralButton("Report a problem", null)
             .setCancelable(false)
             .show()
+        // Set here, not above: a button set there closes the message, and Restart is still needed after sharing.
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { b ->
+            b.isEnabled = false
+            lifecycleScope.launch {
+                ProblemReport.share(this@GameActivity)
+                b.isEnabled = true
+            }
+        }
     }
 
     /** The display for the companion, null on a device with one screen. */

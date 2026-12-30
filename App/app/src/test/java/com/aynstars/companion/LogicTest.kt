@@ -15,6 +15,28 @@ import java.io.File
 class LogicTest {
     @get:Rule val tmp = TemporaryFolder()
 
+    // ── Problem report ──────────────────────────────────────────────────────
+
+    @Test fun reportHasNoSteamIdentity() {
+        val out = ProblemReport.clean(
+            "user Star.Gazer (stargazer99) id 76561190000000001 [U:1:42] STEAM_0:1:21\n" +
+                "token=eyJhbGciOi.eyJzdWIi.x-Y_z mail stargazer99@example.com https://s.team/q/1/123456 STAR.GAZER",
+            listOf("stargazer99", "Star.Gazer", null, " "),
+        )
+        assertEquals(
+            "user [name] ([name]) id [Steam ID] [Steam ID] [Steam ID]\n" +
+                "token=[token] mail [e-mail] https://[sign-in link] [name]",
+            out,
+        )
+    }
+
+    @Test fun reportKeepsTheRestOfTheLog() {
+        val log = "12-30 12:00:00 E asat-js: TypeError at js/plugins/a.js:12, 1700000000000 ms, 7656119 B"
+        assertEquals(log, ProblemReport.clean(log, listOf(null)))
+        // A nickname of one letter only goes where it stands alone; signs in a name are taken literally.
+        assertEquals("[name] at js/plugins/a_b.js", ProblemReport.clean("p at js/plugins/a_b.js", listOf("p", "(.*)")))
+    }
+
     // ── Updater ─────────────────────────────────────────────────────────────
 
     @Test fun dialogueReadsTopToBottom() {

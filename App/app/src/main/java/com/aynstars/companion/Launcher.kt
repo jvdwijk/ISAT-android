@@ -277,8 +277,22 @@ fun ReadyScreen(gameDir: String, onPlay: () -> Unit, onSettings: (SettingsTab) -
                 IsatButton(if (steam.account != null) "STEAM & SAVES ›" else "SAVES · CONNECT STEAM ›", onClick = { onSettings(SettingsTab.STEAM) })
                 IsatButton("MODS ›", onClick = { onSettings(SettingsTab.MODS) })
             }
+            Spacer(Modifier.height(12.dp))
+            ReportButton()
         }
     }
+}
+
+/** REPORT A PROBLEM: makes a report without the Steam login and opens the share menu (ProblemReport.kt). */
+@Composable
+private fun ReportButton() {
+    val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity ?: return
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    IsatButton(if (busy) "MAKING THE REPORT…" else "REPORT A PROBLEM ›", enabled = !busy, onClick = {
+        busy = true
+        scope.launch { try { ProblemReport.share(activity) } finally { busy = false } }
+    })
 }
 
 /** The two settings pages; L2/R2, a tap on a tab or a swipe switches. */
@@ -773,6 +787,8 @@ fun SetupFrame(content: @Composable ColumnScope.() -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 content = content,
             )
+            Spacer(Modifier.height(16.dp))
+            ReportButton()
         }
     }
 }
