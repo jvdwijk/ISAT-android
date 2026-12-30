@@ -105,3 +105,27 @@ test("an answer from a variable that wraps gets the lines it takes, so the next 
     w._choicesRec = { _doneList: ["Short"], "Long one": 2, '"From a variable"': 2, "": 2, "After it": 3 };
     assert.deepEqual([0, 1, 2, 3, 4].map((i) => w.calcLines(i)), [1, 2, 2, 3, 1]);
 });
+
+test("answers go next to a portrait that is still loading, and to the left without one", () => {
+    const ctx = load();
+    const $gameTemp = { _displayingBust: null };
+    class Window_ChoiceList {
+        constructor(bust) { this._messageWindow = { _messageBodyBustSprite: bust }; }
+        // As the game's own newLineX: room for the portrait only when it counts as shown.
+        updatePlacement() {
+            if (this.fails) throw new Error("no");
+            this.x = $gameTemp._displayingBust ? 239 : 20;
+        }
+    }
+    set(ctx, { Window_ChoiceList, $gameTemp });
+    patch(ctx, "asat-choice-portrait");
+    const x = (bust) => { const w = new Window_ChoiceList(bust); w.updatePlacement(); return w.x; };
+    assert.equal(x({ _bustName: "A[BUST]", _opacityTarget: 255 }), 239); // no bitmap yet
+    assert.equal(x({ _bustName: "", _opacityTarget: 255 }), 20);
+    assert.equal(x({ _bustName: "A[BUST]", _opacityTarget: 0 }), 20); // on its way out
+    assert.equal(x(undefined), 20);
+    const w = new Window_ChoiceList({ _bustName: "A[BUST]", _opacityTarget: 255 });
+    w.fails = true;
+    assert.throws(() => w.updatePlacement());
+    assert.equal($gameTemp._displayingBust, null); // always put back
+});

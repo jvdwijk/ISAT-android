@@ -171,3 +171,27 @@ nwcompat.patches.push({
         };
     },
 });
+
+// 1j. Answers drawn over the portrait (player, 2026-12-30). The game puts the answers next to the
+//     portrait only if its image has loaded by then. The first portrait after a map change can still be
+//     loading here, and the answers are placed once, so they stayed at the left, over it. A portrait
+//     that is on its way in counts as shown while they're placed.
+nwcompat.patches.push({
+    stage: "onload",
+    target: "common",
+    name: "asat-choice-portrait",
+    patch: () => {
+        const place = Window_ChoiceList.prototype.updatePlacement;
+        Window_ChoiceList.prototype.updatePlacement = function () {
+            const bust = this._messageWindow && this._messageWindow._messageBodyBustSprite;
+            if (!bust || !bust._bustName || !(bust._opacityTarget > 0)) return place.apply(this, arguments);
+            const before = $gameTemp._displayingBust;
+            $gameTemp._displayingBust = true;
+            try {
+                return place.apply(this, arguments);
+            } finally {
+                $gameTemp._displayingBust = before;
+            }
+        };
+    },
+});

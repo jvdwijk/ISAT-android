@@ -17,10 +17,13 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
 - A backup that couldn't be finished no longer shows up as one.
 - STEAM & SAVES → GAME FILES: the controller stays on the button after CHECK FILES, UPDATE or RESUME.
   Before, pressing A again left the page.
+- The same for every other button that is greyed out for a moment, like SYNC NOW while Steam is busy,
+  and after signing in or out.
 - Fixed a crash in long sessions: pictures the game no longer showed stayed in memory too long, until
   a new song or picture didn't fit anymore.
 - If the game does stop, the app now says so and offers to restart it, instead of closing.
 - Answers in a conversation no longer overlap when one of them takes two lines.
+- Answers no longer appear over the portrait when its picture loads a moment later.
 - The dialogue on the companion screen now reads from top to bottom, with the newest line at the
   bottom. The speaker's name stays in view when they talk for long. Scroll up to reread; back at the
   bottom it follows the conversation again.

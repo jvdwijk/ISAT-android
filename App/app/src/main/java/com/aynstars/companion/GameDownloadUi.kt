@@ -60,7 +60,7 @@ fun rememberStartDownload(onError: (String?) -> Unit): () -> Unit {
     }
 }
 
-/** A running download: its line, a bar, PAUSE (not while the files are checked). */
+/** A running download: its line, a bar, PAUSE (greyed out while the files are checked, so the focus stays). */
 @Composable
 fun ColumnScope.DownloadProgress(dl: GameDownload.State, focus: FocusRequester? = null) {
     Text(downloadLine(dl), fontSize = 15.sp)
@@ -69,7 +69,7 @@ fun ColumnScope.DownloadProgress(dl: GameDownload.State, focus: FocusRequester? 
     } else {
         LinearProgressIndicator(progress = { dl.percent / 100f }, modifier = Modifier.width(400.dp).height(4.dp), color = Ink, trackColor = Faint)
     }
-    if (dl.phase != GameDownload.Phase.Checking) IsatButton("PAUSE", onClick = { GameDownload.pause() }, focus = focus)
+    IsatButton("PAUSE", enabled = dl.phase != GameDownload.Phase.Checking, onClick = { GameDownload.pause() }, focus = focus)
 }
 
 /**
@@ -94,10 +94,11 @@ fun ColumnScope.DownloadStep(focus: FocusRequester) {
             if (steam.running) {
                 if (steam.step.isNotEmpty()) Text(steam.step, fontSize = 15.sp)
                 steam.qrUrl?.let { QrCode(it, Modifier.width(200.dp).height(200.dp)) }
-                IsatButton("CANCEL", onClick = { SteamAccount.cancel() }, focus = focus)
-            } else {
-                IsatButton("SIGN IN WITH STEAM", onClick = { SteamAccount.signIn(emptyList()) }, focus = focus)
             }
+            IsatButton(
+                if (steam.running) "CANCEL" else "SIGN IN WITH STEAM",
+                onClick = { if (steam.running) SteamAccount.cancel() else SteamAccount.signIn(emptyList()) }, focus = focus,
+            )
             steam.error?.let { Text(it, fontSize = 15.sp, color = Bad) }
         }
         else -> {

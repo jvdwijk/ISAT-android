@@ -74,6 +74,10 @@ import java.util.Locale
 /**
  * A button in the game's style: black with a thin white frame. Focused (controller) it turns
  * white, like the game's own cursor. A on the controller presses it too.
+ *
+ * Greyed out, it keeps the focus it has (grey frame, A does nothing) until the player moves away:
+ * losing it would send the next A to another button, like BACK. A page's own first button
+ * ([focus]) can also take the focus while greyed out.
  */
 @Composable
 fun IsatButton(
@@ -95,14 +99,14 @@ fun IsatButton(
         .onFocusChanged { focused = it.isFocused }
         .onPreviewKeyEvent { e ->
             val k = e.nativeKeyEvent.keyCode
-            if (enabled && (k == KeyEvent.KEYCODE_BUTTON_A || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER)) {
-                if (e.type == KeyEventType.KeyUp) onClick()
+            if (k == KeyEvent.KEYCODE_BUTTON_A || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) {
+                if (enabled && e.type == KeyEventType.KeyUp) onClick()
                 true
             } else false
         }
-        .focusable(enabled)
+        .focusable(enabled || focused || focus != null)
         .pointerInput(enabled) { if (enabled) detectTapGestures { click() } }
-        .border(if (focused) 3.dp else if (big) 2.dp else 1.dp, if (enabled) Ink else Faint)
+        .border(if (focused) 3.dp else if (big) 2.dp else 1.dp, if (enabled) Ink else if (focused) Dim else Faint)
         .background(if (focused && enabled) Ink else Night)
         .padding(horizontal = if (big) 28.dp else 16.dp, vertical = if (big) 16.dp else 10.dp)
     Box(m, contentAlignment = Alignment.Center) {
@@ -210,8 +214,8 @@ fun ReadyScreen(gameDir: String, onPlay: () -> Unit, onSettings: (SettingsTab) -
     }
     val startUpdate = { dlError = null; waiting = false; update() }
     val play = remember { FocusRequester() }
-    // Also once an update is done: PLAY can't hold the focus while it's greyed out.
-    LaunchedEffect(gameBusy) { if (!gameBusy) runCatching { play.requestFocus() } }
+    // Also when an update starts: the UPDATE button that had the focus is gone then.
+    LaunchedEffect(gameBusy) { runCatching { play.requestFocus() } }
     Box(Modifier.fillMaxSize().background(Night)) {
         StarField(count = 110, moving = true)
         Column(
@@ -401,6 +405,8 @@ private fun SteamPage(gameDir: String, first: FocusRequester, onRestore: () -> U
     var local by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(gameDir) { local = withContext(Dispatchers.IO) { AchievementList.localAchievements(gameDir) } }
     val gap = 14.dp
+    // Signing in or out swaps the whole page, and the focused button with it.
+    LaunchedEffect(steam.account == null) { kotlinx.coroutines.delay(50); runCatching { first.requestFocus() } }
     if (steam.account == null) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(gap)) {
             Card("STEAM ACCOUNT", Modifier.fillMaxWidth()) {
@@ -412,10 +418,12 @@ private fun SteamPage(gameDir: String, first: FocusRequester, onRestore: () -> U
                 if (steam.running) {
                     if (steam.step.isNotEmpty()) Line(steam.step)
                     steam.qrUrl?.let { QrCode(it, Modifier.width(200.dp).height(200.dp)) }
-                    IsatButton("CANCEL", onClick = { SteamAccount.cancel() }, focus = first)
-                } else {
-                    IsatButton("SIGN IN WITH STEAM", onClick = { SteamAccount.signIn(local, gameDir) }, focus = first)
                 }
+                // One button for both states, so the controller stays on it.
+                IsatButton(
+                    if (steam.running) "CANCEL" else "SIGN IN WITH STEAM",
+                    onClick = { if (steam.running) SteamAccount.cancel() else SteamAccount.signIn(local, gameDir) }, focus = first,
+                )
                 steam.error?.let { Line(it, Bad) }
             }
             BackupsCard(gameDir, Modifier.fillMaxWidth(0.5f), null, onRestore)
@@ -651,6 +659,8 @@ private fun ModsPage(gameDir: String, first: FocusRequester) {
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var confirmRemove by remember { mutableStateOf<String?>(null) }
+    // REMOVE goes away with the last mod: on to + ADD ZIP, the first button then.
+    LaunchedEffect(mods.isEmpty()) { if (mods.isEmpty()) { kotlinx.coroutines.delay(50); runCatching { first.requestFocus() } } }
 
     fun added(r: ModInstall.Result) {
         busy = false
@@ -703,7 +713,7 @@ private fun ModsPage(gameDir: String, first: FocusRequester) {
                 }
                 // Adding sits with the list it adds to.
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    IsatButton("+ ADD ZIP", enabled = !busy, onClick = { note = null; pickZip.launch(arrayOf("*/*")) })
+                    IsatButton("+ ADD ZIP", enabled = !busy, onClick = { note = null; pickZip.launch(arrayOf("*/*")) }, focus = if (mods.isEmpty()) first else null)
                     IsatButton("+ ADD FOLDER", enabled = !busy, onClick = { note = null; pickFolder.launch(null) })
                 }
                 val n = note
