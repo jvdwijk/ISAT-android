@@ -21,6 +21,9 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
   a new song or picture didn't fit anymore.
 - If the game does stop, the app now says so and offers to restart it, instead of closing.
 - Answers in a conversation no longer overlap when one of them takes two lines.
+- The dialogue on the companion screen now reads from top to bottom, with the newest line at the
+  bottom. The speaker's name stays in view when they talk for long. Scroll up to reread; back at the
+  bottom it follows the conversation again.
 
 ## [0.2.8] - 2026-12-29
 

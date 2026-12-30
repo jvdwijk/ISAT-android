@@ -2,6 +2,7 @@ package com.aynstars.companion
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,23 +14,37 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 
 /**
  * Dialogue the player has read (asat-parts 3d), drawn like the game's own message box (player,
  * 2026-12-10: the plain list was hectic; Omori Dual Space's framed boxes read better):
  *  - lines in a row from the same speaker share one box with one name tag (no name repeated
  *    on every line), the portrait beside it;
- *  - newest box on top, white frame; older ones grey and a little dimmer;
+ *  - top to bottom like reading (player, 2026-12-30; before that the newest was on top): the newest
+ *    box at the bottom, white frame; older ones grey and a little dimmer;
+ *  - a name whose box runs past the top edge stays there until the next box pushes it out;
+ *  - the list follows new lines, unless the player scrolled up; back at the bottom it follows again;
  *  - narration / thoughts (no speaker, no portrait): a box with a faint frame.
  * [title] null = scene view (only the current conversation, no header); otherwise the full
  * backlog with a header and CLOSE. [all] without a title: the full backlog as a tab (one screen).
@@ -41,8 +56,18 @@ fun DialogueScreen(lines: List<Line>, title: String?, close: (() -> Unit)?, all:
         lines.filter { it.conv == conv }
     } else lines
     val groups = group(shown)
-    val list = rememberLazyListState()
-    LaunchedEffect(lines.lastOrNull()?.id) { list.scrollToItem(0) }
+    // The scene view starts over with each conversation, following again.
+    val scene = if (all) null else shown.lastOrNull()?.conv
+    val list = remember(scene) { LazyListState(groups.lastIndex.coerceAtLeast(0), TO_END) }
+    var follow by remember(scene) { mutableStateOf(true) }
+    LaunchedEffect(list) {
+        var wasMoving = false
+        snapshotFlow { list.isScrollInProgress to list.canScrollForward }.collect { (moving, more) ->
+            if (moving || wasMoving) follow = !more
+            else if (follow && more) list.scrollToItem(list.layoutInfo.totalItemsCount - 1, TO_END)
+            wasMoving = moving
+        }
+    }
     Column(Modifier.fillMaxSize().padding(if (all && title == null) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (title != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -70,20 +95,30 @@ fun DialogueScreen(lines: List<Line>, title: String?, close: (() -> Unit)?, all:
             // the last line re-created the box on every new line: a flash, player 2026-12-12).
             items(groups.size, key = { groups[it].lines.first().id }) { i ->
                 val g = groups[i]
-                val older = groups.getOrNull(i + 1)
+                val next = groups.getOrNull(i + 1)
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    GroupBox(g, newest = i == 0)
-                    if (older != null && older.conv != g.conv) Divider()
+                    GroupBox(g, newest = i == groups.lastIndex) {
+                        val item = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == i }
+                        (-(item?.offset ?: 0)).coerceAtLeast(0)
+                    }
+                    if (next != null && next.conv != g.conv) Divider()
                 }
             }
         }
-        MoreEdges(list)
+        // While following, a new line is below the edge for a moment: no "more" flash for that.
+        MoreEdges(
+            list.canScrollBackward, list.canScrollForward && !follow,
+            { list.layoutInfo.viewportSize.height }, { list.animateScrollBy(it) },
+        )
         }
     }
 }
 
+/** A scroll offset past any box: the list stops at its end. */
+private const val TO_END = 1_000_000
+
 /** Consecutive lines from one speaker (same name and portrait set) in one conversation. */
-private class Group(val conv: String, val speaker: String, val face: String, val lines: List<Line>, val self: Boolean = false)
+internal class Group(val conv: String, val speaker: String, val face: String, val lines: List<Line>, val self: Boolean = false)
 
 /**
  * Who a face belongs to: a bust's one-letter code, or for a face sheet ("xxx_battle_1#5") the
@@ -94,8 +129,8 @@ private fun faceSet(face: String): String {
     return face.substringBefore('#') + "#" + cell / 8
 }
 
-/** Newest group first (GroupBox also shows a group's lines newest first). */
-private fun group(lines: List<Line>): List<Group> {
+/** The lines as boxes, oldest first. */
+internal fun group(lines: List<Line>): List<Group> {
     val out = ArrayList<Group>()
     var cur = ArrayList<Line>()
     fun flush() {
@@ -117,11 +152,12 @@ private fun group(lines: List<Line>): List<Group> {
         cur += l
     }
     flush()
-    return out.asReversed()
+    return out
 }
 
+/** [hidden]: how many pixels of the box are above the list's top edge; the name tag moves down by that. */
 @Composable
-private fun GroupBox(g: Group, newest: Boolean) {
+private fun GroupBox(g: Group, newest: Boolean, hidden: () -> Int) {
     // (The condition tag strip also lives in asat-parts; this catches answers recorded before 0.0.20.)
     if (g.lines.all { it.choice }) { ChoiceBox(answerText(g.lines.first().text), g.lines.first().face, newest); return }
     // Siffrin's box reads from the right, like his side (player, 2026-12-14).
@@ -139,19 +175,41 @@ private fun GroupBox(g: Group, newest: Boolean) {
     }
     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!g.self) portrait()
-        Column(Modifier.weight(1f), horizontalAlignment = if (g.self) Alignment.End else Alignment.Start) {
+        var boxHeight by remember { mutableIntStateOf(0) }
+        Column(
+            Modifier.weight(1f).onSizeChanged { boxHeight = it.height },
+            horizontalAlignment = if (g.self) Alignment.End else Alignment.Start,
+        ) {
             if (g.speaker.isNotEmpty()) {
                 // The name tag: its own small box on the message's top-left, like the game's name box,
                 // with the speaker's icon in front when the game drew one there.
                 val icon = g.lines.firstOrNull { it.icon > 0 }?.icon ?: 0
-                Row(
-                    Modifier.padding(start = 8.dp, end = 8.dp).background(Night).border(2.dp, frame)
-                        .padding(start = if (icon > 0) 6.dp else 10.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                // Moved down, the strip beside the tag covers the lines passing under it and ends in the
+                // box's top frame, so it looks the same as a box that isn't cut off.
+                Box(
+                    Modifier.fillMaxWidth().zIndex(1f).drawWithContent {
+                        val tag = this.size
+                        val line = 2.dp.toPx()
+                        val down = hidden().toFloat().coerceIn(0f, (boxHeight - tag.height - line).coerceAtLeast(0f))
+                        translate(top = down) {
+                            if (down > 0f) {
+                                drawRect(Night, size = Size(tag.width, tag.height + line))
+                                drawRect(frame, Offset(0f, tag.height), Size(tag.width, line))
+                            }
+                            this@drawWithContent.drawContent()
+                        }
+                    },
+                    contentAlignment = if (g.self) Alignment.CenterEnd else Alignment.CenterStart,
                 ) {
-                    if (icon > 0) GameIcon(icon, 20.dp)
-                    Text(g.speaker.uppercase(), fontSize = 13.sp, color = text, letterSpacing = 1.sp)
+                    Row(
+                        Modifier.padding(start = 8.dp, end = 8.dp).background(Night).border(2.dp, frame)
+                            .padding(start = if (icon > 0) 6.dp else 10.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (icon > 0) GameIcon(icon, 20.dp)
+                        Text(g.speaker.uppercase(), fontSize = 13.sp, color = text, letterSpacing = 1.sp)
+                    }
                 }
             }
             Column(
@@ -161,8 +219,7 @@ private fun GroupBox(g: Group, newest: Boolean) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = if (g.self) Alignment.End else Alignment.Start,
             ) {
-                // Newest line on top inside a box too, like the boxes themselves (player, 2026-12-13).
-                for (l in g.lines.asReversed()) {
+                for (l in g.lines) {
                     if (l.choice) {
                         // An answer inside Siffrin's box: green, no label or quotes (player, 2026-12-14).
                         Text("▸ " + answerText(l.text), fontSize = size, lineHeight = leading, textAlign = align,

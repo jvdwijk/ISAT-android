@@ -17,6 +17,16 @@ class LogicTest {
 
     // ── Updater ─────────────────────────────────────────────────────────────
 
+    @Test fun dialogueReadsTopToBottom() {
+        val boxes = group(listOf(
+            Line(1, "a", "ONE", "", "first"),
+            Line(2, "a", "ONE", "", "second"),
+            Line(3, "a", "TWO", "", "third"),
+            Line(4, "b", "TWO", "", "another conversation"),
+        ))
+        assertEquals(listOf(listOf(1, 2), listOf(3), listOf(4)), boxes.map { b -> b.lines.map { it.id } })
+    }
+
     @Test fun versionCompare() {
         assertTrue(Updater.newer("0.1.30", "0.1.29"))
         assertTrue(Updater.newer("0.2.0", "0.1.99"))
