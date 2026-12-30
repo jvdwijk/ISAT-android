@@ -138,7 +138,7 @@ private fun Title(small: Boolean = false) {
 
 /**
  * The version under the title, which is also the update notice (Updater.kt, as in Omori Dual
- * Space): "on two screens · v0.1.30" while up to date or offline; when GitHub has a newer
+ * Space): "on two screens · v0.1.30" (one screen: only the version) while up to date or offline; when GitHub has a newer
  * release an "UPDATE TO V…" button under it (d-pad up from PLAY reaches it; PLAY keeps the
  * focus), then the download's progress or what went wrong in the same spot.
  */
@@ -161,7 +161,12 @@ private fun VersionLine() {
         Spacer(Modifier.height(8.dp))
         IsatButton(t, onClick = { go(r) })
     }
-    Text("on two screens · v${BuildConfig.VERSION_NAME}", fontSize = 14.sp, color = Dim)
+    val twoScreens = remember {
+        context.getSystemService(android.hardware.display.DisplayManager::class.java)
+            .getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
+            .any { it.displayId != context.display?.displayId }
+    }
+    Text((if (twoScreens) "on two screens · " else "") + "v${BuildConfig.VERSION_NAME}", fontSize = 14.sp, color = Dim)
     when (val s = st) {
         is Updater.State.Available -> button("UPDATE TO V${s.release.version}${mb(s.release)} ›", s.release)
         is Updater.State.Downloading -> note("Downloading v${s.release.version}… ${s.percent}%${mb(s.release)}", Dim)

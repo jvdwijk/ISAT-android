@@ -32,6 +32,7 @@ nwcompat.patches.push({
                 if (scene && scene !== "Scene_Boot") asat.configLoaded = true;
                 state.opts = asat.configLoaded ? part("opts", () => ({
                     scenes: asat.option("asatScenes"),
+                    sidePanel: asat.option("asatCompanion"),
                     markers: asat.option("asatMarkers"),
                     clock: asat.option("asatClock"),
                 }), null) : null;

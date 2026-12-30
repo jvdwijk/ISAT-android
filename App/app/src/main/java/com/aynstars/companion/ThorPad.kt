@@ -38,7 +38,7 @@ class ThorPad {
         fast = !fast
     }
 
-    /** Select opens / closes the dialogue backlog on the 2nd screen (ISAT maps nothing to it). */
+    /** Select (ISAT maps nothing to it): the dialogue backlog on the 2nd screen, or the panel on one screen. */
     var onSelect: (() -> Unit)? = null
 
     /** Returns true when the event was a controller event and has been consumed. */

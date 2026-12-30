@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.compose.ui.platform.ComposeView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.WindowCompat
@@ -23,7 +24,8 @@ import kotlinx.coroutines.launch
 
 /**
  * The game, full screen on the display this activity was launched on (the Thor's top
- * screen), plus the companion as a Presentation on the other display.
+ * screen), plus the companion as a Presentation on the other display. On a device with one
+ * screen the companion is a panel over or beside the game instead (OneScreen.kt).
  * Ported from Omori Dual Space's GameActivity, minus its OMORI-only parts.
  */
 class GameActivity : ComponentActivity() {
@@ -31,6 +33,14 @@ class GameActivity : ComponentActivity() {
     private lateinit var asat: AsatBridge
     private var webView: GameWebView? = null
     private var companion: CompanionPresentation? = null
+    /** One screen: the layout (null while there is a 2nd one), the panel's state and its view. */
+    private var oneScreen: OneScreenLayout? = null
+    private val panel = PanelState()
+    private var panelView: ComposeView? = null
+    private lateinit var root: FrameLayout
+    private lateinit var badge: TextView
+    /** Where the speed badge ends (px from the top), 0 while it's hidden. */
+    private val badgeRoom = MutableStateFlow(0)
     private var clock: TextView? = null
     private var gameDir: String? = null
     /** Widescreen mod ON: the picture fills the screen, no side bar for the clock. */
@@ -62,7 +72,7 @@ class GameActivity : ComponentActivity() {
 
         // Fast-forward badge, top-right corner (in the side bar next to the 816×624 picture; over the
         // picture's corner with the widescreen mod).
-        val badge = TextView(this).apply {
+        badge = TextView(this).apply {
             textSize = 22f
             setTextColor(android.graphics.Color.WHITE)
             typeface = runCatching {
@@ -78,7 +88,7 @@ class GameActivity : ComponentActivity() {
             // Tap: next fast speed (same as our OPTIONS entry R2 Speed).
             setOnClickListener { webView?.evaluateJavascript("window.asat && asat.stepFastSpeed()", null) }
         }
-        pad.onSelect = { runOnUiThread { backlogOpen.value = !backlogOpen.value } }
+        pad.onSelect = { runOnUiThread { onSelect() } }
         SteamAccount.init(this)
         ViewLog.init(filesDir)
         ViewLog.add("app", "game started, v${BuildConfig.VERSION_NAME}")
@@ -94,9 +104,14 @@ class GameActivity : ComponentActivity() {
                 runOnUiThread {
                     badge.text = (if (speed % 1.0 == 0.0) speed.toInt().toString() else speed.toString()) + "×"
                     badge.visibility = if (speed > 1.0) View.VISIBLE else View.GONE
+                    // After its layout: bottom is only right then.
+                    badge.post { badgeRoom.value = if (badge.visibility == View.VISIBLE) badge.bottom else 0 }
                 }
             },
         )
+        // Before the page starts: it asks once while loading.
+        if (companionDisplay() == null) oneScreen = oneScreenLayout()
+        asat.oneScreenMode = oneScreen?.mode ?: 0
         GameAssets.init(gameDir)
         clock = sidebarClock(gameDir)
         // ISAT needs no key: nwcompat only uses it for OMORI's encrypted files.
@@ -107,7 +122,7 @@ class GameActivity : ComponentActivity() {
         val nwcompat = NwCompatBridge(gameDir, filesDir.path, "", BuildConfig.VERSION_NAME, mods)
         val view = GameWebView(this, gameDir, nwcompat, asat, mods)
         webView = view
-        setContentView(FrameLayout(this).apply {
+        root = FrameLayout(this).apply {
             setBackgroundColor(android.graphics.Color.BLACK)
             addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(badge, FrameLayout.LayoutParams(
@@ -116,7 +131,8 @@ class GameActivity : ComponentActivity() {
             addView(clock, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START,
             ).apply { setMargins(44, 0, 0, 36) })
-        })
+        }
+        setContentView(root)
         hideSystemBars()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -193,15 +209,83 @@ class GameActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    /** The display for the companion, null on a device with one screen. */
+    private fun companionDisplay(): android.view.Display? {
+        val myDisplay = display?.displayId
+        return getSystemService(DisplayManager::class.java)
+            .getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
+            .firstOrNull { it.displayId != myDisplay }
+    }
+
+    private fun oneScreenLayout(): OneScreenLayout {
+        val b = windowManager.currentWindowMetrics.bounds
+        return OneScreenLayout.of(maxOf(b.width(), b.height()), minOf(b.width(), b.height()))
+    }
+
+    /** Select: the backlog on the 2nd screen. One screen: the panel, or beside a battle the backlog in it. */
+    private fun onSelect() {
+        val one = oneScreen
+        val s = asat.state.value
+        when {
+            one != null && !s.opts.sidePanel -> {}
+            one == null || (one.beside && s.inBattle) -> backlogOpen.value = !backlogOpen.value
+            s.inGame -> panel.toggle()
+        }
+    }
+
     private fun showCompanion() {
         if (companion != null) return
-        val dm = getSystemService(DisplayManager::class.java)
-        val myDisplay = display?.displayId
-        val target = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
-            .firstOrNull { it.displayId != myDisplay } ?: return
+        val target = companionDisplay()
+        val one = if (target == null) oneScreen ?: oneScreenLayout() else null
+        if (one != oneScreen) {
+            // A 2nd screen came or went while the game was away.
+            oneScreen = one
+            backlogOpen.value = false
+            asat.oneScreenMode = one?.mode ?: 0
+            webView?.evaluateJavascript("window.asat && asat.setOneScreen && asat.setOneScreen(${asat.oneScreenMode})", null)
+        }
+        if (one == null) removePanel() else if (panelView != null) return
         // Taps on the 2nd screen call into asat-parts on the game page (main thread, like the game).
         val run: (String) -> Unit = { js -> webView?.evaluateJavascript("window.asat && $js", null) }
+        if (target == null) {
+            if (one != null) addPanel(one, run)
+            return
+        }
         companion = CompanionPresentation(this, target, asat.state, asat.map, asat.backlog, asat.pockets, asat.used, backlogOpen, run).also { it.show() }
+    }
+
+    private fun addPanel(one: OneScreenLayout, run: (String) -> Unit) {
+        val view = ComposeView(this)
+        view.setContent {
+            OneScreenCompanion(
+                one, asat.state, panel, badgeRoom,
+                onShift = { game, side ->
+                    webView?.translationX = -game
+                    badge.translationX = -side
+                    // The clock's side bar is gone while the picture sits at the left edge.
+                    clock?.alpha = 1f - game / (one.pane / 2f)
+                },
+                onBattleEnd = { backlogOpen.value = false },
+            ) {
+                CompanionScreen(asat.state, asat.map, asat.backlog, asat.pockets, asat.used, backlogOpen, run, panel.tab)
+            }
+        }
+        // Swipes at the right edge are ours, not Android's Back (as in CompanionPresentation).
+        view.addOnLayoutChangeListener { v, l, t, r, b, _, _, _, _ ->
+            val edge = (48 * v.resources.displayMetrics.density).toInt()
+            v.systemGestureExclusionRects = listOf(android.graphics.Rect(r - l - edge, 0, r - l, b - t))
+        }
+        panelView = view
+        // Under the speed badge, which stays in the panel's corner during a battle.
+        root.addView(view, root.indexOfChild(badge), ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    private fun removePanel() {
+        root.removeView(panelView ?: return)
+        panelView = null
+        webView?.translationX = 0f
+        badge.translationX = 0f
+        clock?.alpha = 1f
     }
 
     // ── Side bar clock (comfort item) ─────────────────────────────────────

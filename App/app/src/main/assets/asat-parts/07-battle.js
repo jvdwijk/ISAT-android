@@ -115,7 +115,8 @@ asat.tapBack = () => {
 
 // The skill and item lists live on the bottom screen (0.0.24, like Omori Dual Space): the game's
 // own windows keep working (cursor, input, help text) but are drawn fully transparent on top.
-// The help window (the move's description) stays visible.
+// The help window (the move's description) stays visible. On one screen without room for the
+// companion beside the battle, or with Side Panel OFF (asat.ownLists), the game keeps drawing them.
 nwcompat.patches.push({
     stage: "onload",
     target: "common",
@@ -125,7 +126,13 @@ nwcompat.patches.push({
             const up = C.prototype.update;
             C.prototype.update = function () {
                 up.apply(this, arguments);
-                this.alpha = 0;
+                if (!asat.ownLists()) {
+                    this._asatHid = true;
+                    this.alpha = 0;
+                } else if (this._asatHid) {
+                    this._asatHid = false;
+                    this.alpha = 1;
+                }
             };
         }
     },

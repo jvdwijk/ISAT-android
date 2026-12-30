@@ -1,6 +1,13 @@
 // Ayn Stars And Time patches, part 2 of 18: Full-height picture, widescreen mod windows, view diary.
 // index.html loads every part in order; they share the global `asat` (defined in 01-input.js).
 
+// 1b0. Devices with one screen (OneScreen.kt): 0 = there is a 2nd screen, 1 = the companion sits
+//      beside the battle picture, 2 = one screen too narrow for that. Asked once here, before the
+//      first scene; the app sets it again when a 2nd screen came or went.
+asat.oneScreen = 0;
+asat.setOneScreen = (mode) => { asat.oneScreen = mode; };
+try { asat.oneScreen = asatNative.oneScreen(); } catch (e) {}
+
 // 1b. Full-height picture. YEP_CoreEngine (UpdateRealScale) snaps the scale to 0.5 / 1 / 1.5 /
 //     2 / 3; the WebView's viewport is 833×469 CSS px (devicePixelRatio 2.3), so ISAT's 816×624
 //     got 0.5 = a 940×720 picture in the middle of the 1080p screen (seen 2026-12-06). MV's own

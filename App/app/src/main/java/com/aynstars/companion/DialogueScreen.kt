@@ -32,18 +32,18 @@ import androidx.compose.ui.unit.sp
  *  - newest box on top, white frame; older ones grey and a little dimmer;
  *  - narration / thoughts (no speaker, no portrait): a box with a faint frame.
  * [title] null = scene view (only the current conversation, no header); otherwise the full
- * backlog with a header and CLOSE.
+ * backlog with a header and CLOSE. [all] without a title: the full backlog as a tab (one screen).
  */
 @Composable
-fun DialogueScreen(lines: List<Line>, title: String?, close: (() -> Unit)?) {
-    val shown = if (title == null) {
+fun DialogueScreen(lines: List<Line>, title: String?, close: (() -> Unit)?, all: Boolean = title != null) {
+    val shown = if (!all) {
         val conv = lines.lastOrNull()?.conv
         lines.filter { it.conv == conv }
     } else lines
     val groups = group(shown)
     val list = rememberLazyListState()
     LaunchedEffect(lines.lastOrNull()?.id) { list.scrollToItem(0) }
-    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().padding(if (all && title == null) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (title != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Panel(padding = 8.dp) { Text(title, fontSize = 15.sp) }
@@ -60,7 +60,7 @@ fun DialogueScreen(lines: List<Line>, title: String?, close: (() -> Unit)?) {
         }
         if (groups.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(if (title == null) "✦" else "Nothing read yet.", color = Dim, fontSize = if (title == null) 40.sp else 14.sp)
+                Text(if (!all) "✦" else "Nothing read yet.", color = Dim, fontSize = if (!all) 40.sp else 14.sp)
             }
             return@Column
         }
@@ -128,11 +128,14 @@ private fun GroupBox(g: Group, newest: Boolean) {
     val align = if (g.self) TextAlign.End else TextAlign.Start
     val frame = if (newest) Ink else Ink.copy(alpha = 0.45f)
     val text = if (newest) Ink else Ink.copy(alpha = 0.78f)
+    val narrow = LocalNarrow.current
+    val size = if (narrow) 14.sp else 16.sp
+    val leading = if (narrow) 20.sp else 23.sp
     val narration = g.speaker.isEmpty() && g.face.isEmpty()
     // The player character (Siffrin) on the right, portrait and name too (player, 2026-12-14),
     // like the own side of a chat; everyone else on the left.
     val portrait: @Composable () -> Unit = {
-        if (g.face.isNotEmpty()) Box(Modifier.background(Night).border(2.dp, frame).padding(2.dp)) { GameFace(g.face, 64.dp) }
+        if (g.face.isNotEmpty()) Box(Modifier.background(Night).border(2.dp, frame).padding(2.dp)) { GameFace(g.face, if (narrow) 48.dp else 64.dp) }
     }
     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!g.self) portrait()
@@ -162,10 +165,10 @@ private fun GroupBox(g: Group, newest: Boolean) {
                 for (l in g.lines.asReversed()) {
                     if (l.choice) {
                         // An answer inside Siffrin's box: green, no label or quotes (player, 2026-12-14).
-                        Text("▸ " + answerText(l.text), fontSize = 16.sp, lineHeight = 23.sp, textAlign = align,
+                        Text("▸ " + answerText(l.text), fontSize = size, lineHeight = leading, textAlign = align,
                             color = Good.copy(alpha = if (newest) 1f else 0.78f))
                     } else {
-                        Text(l.text, fontSize = 16.sp, lineHeight = 23.sp, textAlign = align,
+                        Text(l.text, fontSize = size, lineHeight = leading, textAlign = align,
                             color = if (narration) text.copy(alpha = text.alpha * 0.85f) else text)
                     }
                 }
@@ -191,13 +194,13 @@ private fun ChoiceBox(text: String, face: String, newest: Boolean) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.Bottom) {
         Column(horizontalAlignment = Alignment.End, modifier = Modifier.fillMaxWidth(0.8f)) {
             Text(
-                "▸ $text", fontSize = 16.sp, lineHeight = 23.sp, color = if (newest) Ink else Ink.copy(alpha = 0.78f),
+                "▸ $text", fontSize = if (LocalNarrow.current) 14.sp else 16.sp, lineHeight = if (LocalNarrow.current) 20.sp else 23.sp, color = if (newest) Ink else Ink.copy(alpha = 0.78f),
                 modifier = Modifier.background(Night).border(2.dp, Good.copy(alpha = if (newest) 0.9f else 0.5f))
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             )
         }
         if (face.isNotEmpty()) {
-            Box(Modifier.background(Night).border(2.dp, Good.copy(alpha = if (newest) 0.9f else 0.5f)).padding(2.dp)) { GameFace(face, 64.dp) }
+            Box(Modifier.background(Night).border(2.dp, Good.copy(alpha = if (newest) 0.9f else 0.5f)).padding(2.dp)) { GameFace(face, if (LocalNarrow.current) 48.dp else 64.dp) }
         }
     }
 }

@@ -3,6 +3,7 @@ package com.aynstars.companion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,7 +65,10 @@ fun PocketPanel(
     val item = cat.items.firstOrNull { "${it.kind}${it.id}" == picked }
     val gear = cat.items.isNotEmpty() && cat.items.all { it.kind != "i" }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            if (LocalNarrow.current) Modifier.horizontalScroll(rememberScrollState()) else Modifier,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             cats.forEachIndexed { i, c ->
                 val on = i == catIndex
                 Text(
@@ -80,7 +84,7 @@ fun PocketPanel(
             } else Box {
                 val grid = rememberLazyGridState()
                 val toggle = { key: String -> picked = if (picked == key) null else key }
-                LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), state = grid) {
+                LazyVerticalGrid(GridCells.Fixed(if (LocalNarrow.current) 1 else 2), Modifier.fillMaxSize(), state = grid) {
                     if (!gear) {
                         items(cat.items, key = { "${it.kind}${it.id}" }) { ItemRow(it, picked, toggle, showWorn = true) }
                     } else {
@@ -181,8 +185,10 @@ private fun Detail(it: PocketItem, fighters: List<Member>, canUse: Boolean, used
                             modifier = Modifier.padding(start = 12.dp),
                         )
                     }
-                    else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (m in fighters) MemberCard(m, answer(m), Modifier.weight(1f)) { tapped = m.actorId; use(it.id, m.actorId) }
+                    else -> for (row in if (LocalNarrow.current) fighters.chunked(2) else listOf(fighters)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (m in row) MemberCard(m, answer(m), Modifier.weight(1f)) { tapped = m.actorId; use(it.id, m.actorId) }
+                        }
                     }
                 }
             }

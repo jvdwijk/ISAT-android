@@ -62,7 +62,7 @@ test("on the map: the scene, options, gold, position, markers, party; map and po
     const s = t.pushes[0];
     assert.equal(s.scene, "Scene_Map");
     assert.equal(s.inBattle, false);
-    assert.deepEqual(s.opts, { scenes: 2, markers: 1, clock: 1 });
+    assert.deepEqual(s.opts, { scenes: 2, sidePanel: 1, markers: 1, clock: 1 });
     assert.equal(s.gold, 42);
     assert.equal(s.battle, null);
     assert.equal(s.story, false);
@@ -126,7 +126,7 @@ test("options wait until the saved settings are read (no clock flash at start)",
     assert.equal(t.pushes[0].opts, null);
     t.ctx.SceneManager._scene = new Scene_Title(); // past boot: the config has been read
     t.tick();
-    assert.deepEqual(t.pushes[1].opts, { scenes: 2, markers: 1, clock: 1 });
+    assert.deepEqual(t.pushes[1].opts, { scenes: 2, sidePanel: 1, markers: 1, clock: 1 });
 });
 
 test("one part failing sends its fallback and the rest; it is logged once", () => {

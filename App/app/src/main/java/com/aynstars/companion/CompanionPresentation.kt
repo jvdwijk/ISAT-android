@@ -114,10 +114,12 @@ class CompanionPresentation(
 }
 
 private enum class Context { BACKLOG, QUIET, SCENE_DIALOGUE, BATTLE, EXPLORE }
-private enum class Tab(val label: String) { MAP("MAP"), PARTY("PARTY"), POCKET("POCKET") }
+/** LOG (the dialogue backlog) is only a tab on one screen, where SELECT opens the panel. */
+internal enum class Tab(val label: String) { MAP("MAP"), PARTY("PARTY"), POCKET("POCKET"), LOG("LOG") }
 
+/** [oneScreenTab]: the panel's tab on a device with one screen (OneScreen.kt), kept while it's closed. */
 @Composable
-private fun CompanionScreen(
+internal fun CompanionScreen(
     stateFlow: StateFlow<GameState>,
     mapFlow: StateFlow<MapLayout?>,
     backlogFlow: StateFlow<List<Line>>,
@@ -125,7 +127,9 @@ private fun CompanionScreen(
     usedFlow: StateFlow<PocketUse?>,
     backlogOpen: MutableStateFlow<Boolean>,
     run: (String) -> Unit,
+    oneScreenTab: androidx.compose.runtime.MutableState<Tab>? = null,
 ) {
+    val narrow = oneScreenTab != null
     val s by stateFlow.collectAsState()
     val pockets by pocketsFlow.collectAsState()
     val used by usedFlow.collectAsState()
@@ -145,7 +149,8 @@ private fun CompanionScreen(
     LaunchedEffect(s.inBattle) { if (s.inBattle) backlogOpen.value = false }
     val battle = s.battle
     // During Scenes (OPTIONS): 0 MAP keeps the map, 1 STAR, 2 DIALOGUE (the scene's lines so far).
-    val scene = quietStory && s.opts.scenes != 0
+    // On one screen the panel steps aside for a scene; opened during one it's for the LOG.
+    val scene = quietStory && s.opts.scenes != 0 && !narrow
     val context = when {
         showBacklog -> Context.BACKLOG
         battle != null -> Context.BATTLE
@@ -154,7 +159,8 @@ private fun CompanionScreen(
         scene -> Context.QUIET
         else -> Context.EXPLORE
     }
-    var tab by rememberSaveable { mutableStateOf(Tab.MAP) }
+    val tabState: androidx.compose.runtime.MutableState<Tab> = oneScreenTab ?: rememberSaveable { mutableStateOf(Tab.MAP) }
+    var tab by tabState
     // PARTY: the member whose page is open (actorId, 0 = the cards). Back to the cards when
     // another tab is picked.
     var partyOpen by rememberSaveable { mutableStateOf(0) }
@@ -170,7 +176,7 @@ private fun CompanionScreen(
         while (s.dimIdle > 0) { now = System.currentTimeMillis(); delay(1000) }
     }
     LaunchedEffect(context, s.achUnlock?.seq) { lastTouch = System.currentTimeMillis() }
-    val dimmed = s.dimIdle > 0 && context != Context.BATTLE && context != Context.BACKLOG &&
+    val dimmed = !narrow && s.dimIdle > 0 && context != Context.BATTLE && context != Context.BACKLOG &&
         now - maxOf(lastTouch, s.activeAt) > s.dimIdle * 60_000L
     val dimAlpha by animateFloatAsState(if (dimmed) DIM_ALPHA else 0f, tween(if (dimmed) 1500 else 200), label = "dim")
 
@@ -201,7 +207,7 @@ private fun CompanionScreen(
                     tapRow = { kind, i -> run("asat.tapRow(${JSONObject.quote(kind)}, $i)") },
                     back = { run("asat.tapBack()") },
                 ) else QuietScreen()
-                Context.EXPLORE -> ExploreTabs(tab, { tab = it }, tab == Tab.PARTY && s.party.any { it.actorId == partyOpen }, { step ->
+                Context.EXPLORE -> ExploreTabs(if (narrow) Tab.entries else Tab.entries - Tab.LOG, tab, { tab = it }, tab == Tab.PARTY && s.party.any { it.actorId == partyOpen }, { step ->
                     val i = s.party.indexOfFirst { it.actorId == partyOpen }
                     if (i >= 0) partyOpen = s.party[(i + step + s.party.size) % s.party.size].actorId
                 }) { t ->
@@ -213,13 +219,14 @@ private fun CompanionScreen(
                             equip = { a, slot, k, id -> run("asat.equip($a, $slot, ${JSONObject.quote(k)}, $id)") },
                         )
                         Tab.POCKET -> PocketPanel(pockets, s.party, s.canGear, used) { id, actor -> run("asat.useItem($id, $actor)") }
+                        Tab.LOG -> DialogueScreen(lines, null, null, all = true)
                     }
                 }
             }
         }
         // A fresh unlock: a card over whatever shows (the game sends it for 8 s).
         val u = s.achUnlock
-        if (u != null) androidx.compose.runtime.key(u.seq) { AchievementCard(u) }
+        if (u != null && !narrow) androidx.compose.runtime.key(u.seq) { AchievementCard(u) }
         if (dimAlpha > 0f) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = dimAlpha)))
     }
 }
@@ -236,7 +243,7 @@ private fun CompanionScreen(
  * Profile; the player meant this page. Profile now takes swipes on the top screen, asat-parts.)
  */
 @Composable
-private fun ExploreTabs(tab: Tab, onTab: (Tab) -> Unit, pager: Boolean, onPage: (Int) -> Unit, page: @Composable (Tab) -> Unit) {
+private fun ExploreTabs(tabs: List<Tab>, tab: Tab, onTab: (Tab) -> Unit, pager: Boolean, onPage: (Int) -> Unit, page: @Composable (Tab) -> Unit) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val density = androidx.compose.ui.platform.LocalDensity.current
     val maxShift = with(density) { 48.dp.toPx() }
@@ -280,15 +287,15 @@ private fun ExploreTabs(tab: Tab, onTab: (Tab) -> Unit, pager: Boolean, onPage: 
                 onDragStart = { drag = 0f },
                 onDragEnd = {
                     val step = when { drag < -120f -> 1; drag > 120f -> -1; else -> 0 }
-                    val next = (current.ordinal + step).coerceIn(0, Tab.entries.lastIndex)
-                    if (!paging && next != current.ordinal) switchTo(Tab.entries[next])
+                    val next = (current.ordinal + step).coerceIn(0, tabs.lastIndex)
+                    if (!paging && next != current.ordinal) switchTo(tabs[next])
                     springBack()
                 },
                 onDragCancel = { springBack() },
                 onHorizontalDrag = { change, d ->
                     change.consume()
                     drag += d
-                    val edge = !paging && ((drag > 0 && current.ordinal == 0) || (drag < 0 && current.ordinal == Tab.entries.lastIndex))
+                    val edge = !paging && ((drag > 0 && current.ordinal == 0) || (drag < 0 && current.ordinal == tabs.lastIndex))
                     val v = (drag * if (edge) 0.1f else 0.33f).coerceIn(-maxShift, maxShift)
                     scope.launch { shift.snapTo(v) }
                 },
@@ -308,10 +315,10 @@ private fun ExploreTabs(tab: Tab, onTab: (Tab) -> Unit, pager: Boolean, onPage: 
         }
         Box {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                for (t in Tab.entries) {
+                for (t in tabs) {
                     val color by androidx.compose.animation.animateColorAsState(if (t == tab) Ink else Dim, tween(250), label = "tab")
                     Text(
-                        "  " + t.label, color = color, fontSize = 15.sp,
+                        "  " + t.label, color = color, fontSize = 15.sp, maxLines = 1,
                         modifier = Modifier
                             .onGloballyPositioned { starX[t] = it.positionInParent().x }
                             .clickable { onTab(t) }.padding(horizontal = 8.dp, vertical = 2.dp),

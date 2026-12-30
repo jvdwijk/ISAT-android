@@ -2,10 +2,11 @@
 
 [![Tests](https://github.com/jvdwijk/ISAT-android/actions/workflows/tests.yml/badge.svg)](https://github.com/jvdwijk/ISAT-android/actions/workflows/tests.yml)
 
-Play **In Stars and Time** on a dual-screen Android handheld, with a companion on the second
-screen. Built for, and tested on, the **AYN Thor**.
+Play **In Stars and Time** on an Android handheld, with a companion on the second screen, or
+beside the game on a handheld with one screen. Built for the dual-screen **AYN Thor**, and also
+tested on the single-screen **AYN Portal 2**.
 
-The game runs inside the app on the top screen. The bottom screen adds what the game doesn't
+The game runs inside the app on the top screen. The bottom screen (or the side panel) adds what the game doesn't
 show you: battles by touch, a map, your party, your pockets and the dialogue so far.
 
 | Battle | Exploring |
@@ -38,6 +39,15 @@ show you: battles by touch, a map, your party, your pockets and the dialogue so 
 - **Dialogue:** the conversation so far during story scenes, and the full backlog on SELECT.
 - A quiet, starry screen on the title and during scenes that need your eyes on top.
 
+### One screen
+On a handheld with one screen the companion shares it with the game:
+- **Walking:** SELECT, or the handle at the right edge, opens it as a panel over the game. It steps
+  aside for dialogue, scenes and menus.
+- **Battle:** it sits beside the picture. On a screen too narrow for that, the game keeps its own
+  battle menus and SELECT opens the panel.
+- **Only the game:** OPTIONS → Companion → Side Panel OFF hides all of it, for example to play with
+  the 16:9 Widescreen mod on the whole screen.
+
 It only ever shows what your save has already seen, so it won't spoil anything.
 
 ### Steam
@@ -50,7 +60,8 @@ It only ever shows what your save has already seen, so it won't spoil anything.
   newest 10 are kept), or by hand. Pick any of them to restore.
 
 ## Requirements
-- AYN Thor (Android 11 or newer). Other dual-screen devices are untested.
+- An Android handheld with Android 11 or newer. Tested on the AYN Thor (two screens) and the AYN
+  Portal 2 (one screen); other devices are untested.
 - Your own copy of In Stars and Time on Steam. The app comes without the game: it downloads
   the copy you own, or plays one you copy over yourself.
 - Root is optional. It's only needed to copy the game out of GameNative.
@@ -81,7 +92,7 @@ Then press **PLAY**.
 | B | Cancel |
 | START | Open and close the menu |
 | R2 | Fast forward on / off (set the speed in OPTIONS → Companion) |
-| SELECT | Dialogue backlog on the bottom screen |
+| SELECT | Dialogue backlog on the bottom screen. With one screen: open or close the side panel |
 | D-pad and the other buttons | As in In Stars and Time with a controller |
 | Touch, top screen | Menus, the title, saves, answers, foes (OPTIONS → Companion → Touch) |
 | Touch, bottom screen | The companion: battle commands, tabs, gear, items |

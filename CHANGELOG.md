@@ -5,6 +5,11 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
 
 ## Unreleased
 
+- The app now also works on handhelds with one screen. While you walk, SELECT or the handle at the
+  right edge opens the companion as a panel over the game. It steps aside for dialogue, scenes and
+  menus. In battle the companion sits beside the picture. Nothing changes with two screens.
+- One screen: OPTIONS → Companion → Side Panel OFF plays without the companion, for example to give
+  the 16:9 Widescreen mod the whole screen.
 - Your saves are backed up by themselves when you press PLAY, if they changed since the last backup.
   The newest 10 automatic backups are kept; backups you make yourself are never removed.
 - STEAM & SAVES → BACKUPS → RESTORE now shows every backup with its date, so you can pick which one

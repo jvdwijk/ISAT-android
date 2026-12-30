@@ -42,7 +42,14 @@ data class GameState(
 }
 
 /** Option values as indexes: scenes 0 MAP / 1 STAR / 2 DIALOGUE; the rest 0 OFF / 1 ON. */
-data class Opts(val scenes: Int = 2, val markers: Boolean = true, val clock: Boolean = false) // hidden until the game sends its settings (player, 2026-12-10: it flashed at start)
+data class Opts(
+    val scenes: Int = 2,
+    val markers: Boolean = true,
+    /** Hidden until the game sends its settings (player, 2026-12-10: it flashed at start). */
+    val clock: Boolean = false,
+    /** One screen: OFF = only the game, no companion (OneScreen.kt). */
+    val sidePanel: Boolean = true,
+)
 
 data class Marker(val x: Int, val y: Int, val kind: String)
 
@@ -167,6 +174,13 @@ class AsatBridge(
             o.optJSONArray("results").objects().map { it.optString("name") to it.optInt("hp") })
     }
 
+    /** One screen (OneScreen.kt): 0 = there is a 2nd screen, else [OneScreenLayout.mode]. */
+    @Volatile var oneScreenMode = 0
+
+    /** Asked once while the page loads (asat-parts 1b0). */
+    @JavascriptInterface
+    fun oneScreen(): Int = oneScreenMode
+
     @JavascriptInterface
     fun padState(): String = pad.state()
 
@@ -206,7 +220,8 @@ class AsatBridge(
             },
             story = o.optBoolean("story"),
             opts = o.optJSONObject("opts")?.let {
-                Opts(it.optInt("scenes", 2), it.optInt("markers", 1) != 0, it.optInt("clock", 1) != 0)
+                Opts(it.optInt("scenes", 2), it.optInt("markers", 1) != 0, it.optInt("clock", 1) != 0,
+                    it.optInt("sidePanel", 1) != 0)
             } ?: Opts(),
             marks = o.optJSONArray("marks")?.let { a ->
                 (0 until a.length()).mapNotNull { a.optJSONArray(it) }.map { Marker(it.optInt(0), it.optInt(1), it.optString(2)) }

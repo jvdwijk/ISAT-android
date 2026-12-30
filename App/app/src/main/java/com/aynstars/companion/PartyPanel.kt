@@ -57,8 +57,11 @@ private fun Cards(party: List<Member>, onOpen: (Int) -> Unit) {
     val fighters = party.filter { !it.extra }
     val extras = party.filter { it.extra }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (p in fighters) MemberCard(p, Modifier.weight(1f).fillMaxHeight()) { onOpen(p.actorId) }
+        // The narrow panel: two by two, else all in one row.
+        for (row in if (LocalNarrow.current) fighters.chunked(2) else listOf(fighters)) {
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (p in row) MemberCard(p, Modifier.weight(1f).fillMaxHeight()) { onOpen(p.actorId) }
+            }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Tap someone for stats and gear.", fontSize = 12.sp, color = Dim, modifier = Modifier.weight(1f))
@@ -110,6 +113,12 @@ private fun Page(
     preview: (Int, Int, String, Int) -> Unit, equip: (Int, Int, String, Int) -> Unit,
 ) {
     val i = s.party.indexOfFirst { it.actorId == m.actorId }
+    if (LocalNarrow.current) {
+        NarrowPage(m, onBack, flip = { step -> onFlip(s.party[(i + step + s.party.size) % s.party.size].actorId) }) {
+            key(m.actorId) { Detail(s, m, preview, equip) }
+        }
+        return
+    }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.fillMaxWidth(0.36f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Panel(Modifier.fillMaxWidth().heightIn(min = 52.dp), padding = 10.dp, onClick = onBack) {
@@ -131,6 +140,26 @@ private fun Page(
         Panel(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
             key(m.actorId) { Detail(s, m, preview, equip) }
         }
+    }
+}
+
+/** The page in the narrow panel: buttons, a low portrait, then stats and gear below it. */
+@Composable
+private fun NarrowPage(m: Member, onBack: () -> Unit, flip: (Int) -> Unit, detail: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Panel(Modifier.weight(1f).height(48.dp), padding = 8.dp, onClick = onBack) {
+                Text("◂ ALL", fontSize = 16.sp, maxLines = 1, modifier = Modifier.align(Alignment.CenterStart))
+            }
+            for ((step, sign) in listOf(-1 to "◂", 1 to "▸")) Panel(Modifier.size(64.dp, 48.dp), padding = 8.dp, onClick = { flip(step) }) {
+                Text(sign, fontSize = 20.sp, modifier = Modifier.align(Alignment.Center))
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(170.dp).border(1.dp, Ink).background(Ink).clipToBounds()) {
+            val zoom = if (m.extra) 2.4f else 1f
+            MenuArt(m.art, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom }, BiasAlignment(0f, if (m.extra) 0f else -0.2f))
+        }
+        Panel(Modifier.fillMaxWidth().weight(1f), padding = 8.dp) { detail() }
     }
 }
 

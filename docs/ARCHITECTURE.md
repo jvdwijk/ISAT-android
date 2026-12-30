@@ -107,8 +107,9 @@ All Kotlin is in `App/app/src/main/java/com/aynstars/companion/`.
 | `AsatApp.kt` | Caps Kotlin's IO threads at 8 before anything else runs: the downloader's unpack buffers are 8 MB per thread. |
 | `GameActivity.kt` | The game on the top screen. Owns the bottom screen while it runs. |
 | `GameWebView.kt`, `NwCompatBridge.kt`, `AsatBridge.kt` | The WebView and its bridges. |
-| `ThorPad.kt` | Controller state in standard-gamepad order. SELECT opens the backlog, R2 toggles fast forward. |
+| `ThorPad.kt` | Controller state in standard-gamepad order. SELECT opens the backlog (on one screen: the panel), R2 toggles fast forward. |
 | `CompanionPresentation.kt` | The bottom screen. Picks a screen from what the player is doing. |
+| `OneScreen.kt` | The same companion on a device with one screen: a panel over the game while walking, beside the picture in battle. `asat.oneScreen` tells the game's side: 0 = there is a second screen, 1 = room beside a battle, 2 = too narrow for that. The Side Panel option turns it off (`asat.ownLists`: the game then draws its own battle lists). |
 | `BattleScreen.kt`, `MapPanel.kt`, `PartyPanel.kt`, `PocketPanel.kt`, `DialogueScreen.kt`, `ScrollHints.kt` | The screens and panels. |
 | `GameAssets.kt` | Read portraits, icons and window art from the player's game folder. |
 | `Mods.kt`, `ModInstall.kt` | The mods folder: which mods exist and are on, adding a zip or folder, removing one. |

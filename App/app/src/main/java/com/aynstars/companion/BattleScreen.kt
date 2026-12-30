@@ -7,6 +7,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -121,12 +123,17 @@ private fun CommandRow(c: Input, live: Boolean, tapRow: (String, Int) -> Unit) {
         Row(Modifier.fillMaxWidth()) {
             for ((i, r) in c.rows.withIndex()) {
                 val sel = i == c.index
-                Cursor(sel, Modifier.weight(1f).height(if (live) 76.dp else 52.dp), if (live) ({ tapRow(c.kind, i) }) else null, pad = 6.dp) {
-                    Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
+                val color = when { !r.on -> Faint; live || sel -> Ink; else -> Dim }
+                Cursor(sel, Modifier.weight(1f).height(if (live) 76.dp else 52.dp), if (live) ({ tapRow(c.kind, i) }) else null, pad = if (LocalNarrow.current) 2.dp else 6.dp) {
+                    // The narrow panel: the icon above the word, still 4 across like the D-pad goes.
+                    if (LocalNarrow.current) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                        r.icon?.let { GameIcon(it, if (live) 24.dp else 16.dp) }
+                        Text(r.label, fontSize = if (live) 12.sp else 11.sp, maxLines = 1, color = color)
+                    } else Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
                         r.icon?.let { GameIcon(it, if (live) 24.dp else 20.dp); Spacer(Modifier.width(2.dp)) }
                         Text(
                             r.label, fontSize = if (live) 20.sp else 16.sp, maxLines = 1,
-                            color = when { !r.on -> Faint; live || sel -> Ink; else -> Dim },
+                            color = color,
                         )
                     }
                 }
@@ -139,6 +146,7 @@ private fun CommandRow(c: Input, live: Boolean, tapRow: (String, Int) -> Unit) {
 @Composable
 private fun Grid(input: Input, tapRow: (String, Int) -> Unit, modifier: Modifier) {
     val state = rememberLazyGridState()
+    val narrow = LocalNarrow.current
     LaunchedEffect(input.kind, input.index) {
         if (input.index >= 0 && input.index < input.rows.size) state.animateScrollToItem(maxOf(0, input.index - input.cols * 2))
     }
@@ -147,10 +155,10 @@ private fun Grid(input: Input, tapRow: (String, Int) -> Unit, modifier: Modifier
             itemsIndexed(input.rows) { i, r ->
                 // An empty row still takes its cell: the columns must line up with the game's.
                 if (r.label.isEmpty()) { Spacer(Modifier.height(66.dp)); return@itemsIndexed }
-                Cursor(i == input.index, Modifier.fillMaxWidth().height(66.dp), { tapRow(input.kind, i) }, pad = 12.dp) {
+                Cursor(i == input.index, Modifier.fillMaxWidth().height(66.dp), { tapRow(input.kind, i) }, pad = if (narrow) 9.dp else 12.dp) {
                     Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
-                        r.icon?.let { GameIcon(it, 24.dp); Spacer(Modifier.width(6.dp)) }
-                        Text(r.label, color = if (r.on) Ink else Faint, fontSize = 17.sp, maxLines = 1,
+                        r.icon?.let { GameIcon(it, if (narrow) 20.dp else 24.dp); Spacer(Modifier.width(if (narrow) 4.dp else 6.dp)) }
+                        Text(r.label, color = if (r.on) Ink else Faint, fontSize = if (narrow) 13.sp else 17.sp, maxLines = if (narrow) 2 else 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         r.count?.let { Text("  ×$it", color = Dim, fontSize = 14.sp) }
                     }
@@ -172,16 +180,32 @@ internal fun oneRound(order: List<Turn>): Pair<List<Turn>, Boolean> {
     return order.subList(0, end) to true
 }
 
+/** One line that scrolls when it is too long; in the narrow panel it wraps, so every turn is in sight. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Timeline(order: List<Turn>) {
     val (round, repeats) = oneRound(order)
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text("TURNS", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 2.dp))
-        for ((i, t) in round.withIndex()) {
+    if (LocalNarrow.current) {
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) { Turns(round, repeats) }
+    } else {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) { Turns(round, repeats) }
+    }
+}
+
+/** Each arrow is one piece with the name after it, so a wrapped line never ends on a loose arrow. */
+@Composable
+private fun Turns(round: List<Turn>, repeats: Boolean) {
+    Text("TURNS", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp, end = 2.dp))
+    for ((i, t) in round.withIndex()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (i > 0) Text("›", color = Faint, fontSize = 12.sp)
             val foe = t.kind == "enemy"
             Box(
@@ -197,8 +221,8 @@ private fun Timeline(order: List<Turn>) {
                 )
             }
         }
-        if (repeats) Text("↻", color = Dim, fontSize = 16.sp)
     }
+    if (repeats) Text("↻", color = Dim, fontSize = 16.sp)
 }
 
 private fun kindTitle(kind: String) = when (kind) {

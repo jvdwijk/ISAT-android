@@ -7,8 +7,11 @@
 //     parameters). Our category "Thor" (speech-bubble icon 7; "Dual Screen" didn't fit the 240 px
 //     column) sits before Controls; values are stored in the
 //     game's own config.rpgsave under our symbols (the PC game ignores them).
+//     second: about the 2nd screen, so not shown on a device with one screen; one: the reverse.
 asat.OPTIONS = [
-    { symbol: "asatScenes", name: "During Scenes", values: ["MAP", "STAR", "DIALOGUE"], def: 2,
+    { symbol: "asatCompanion", one: true, name: "Side Panel", values: ["OFF", "ON"], def: 1,
+        help: "The companion beside the game. OFF: only the game, with its own battle lists." },
+    { symbol: "asatScenes", second: true, name: "During Scenes", values: ["MAP", "STAR", "DIALOGUE"], def: 2,
         help: "Bottom screen during scenes: the map, a calm star, or the dialogue so far." },
     { symbol: "asatAutoText", name: "Auto Text", values: ["OFF", "SLOW", "NORMAL", "FAST"], def: 0,
         help: "Dialogue moves on by itself after a reading pause. Choices always wait for you." },
@@ -22,7 +25,7 @@ asat.OPTIONS = [
         help: "Beside the picture: a blurred, darkened copy of the game, or a starry night sky." },
     { symbol: "asatRumble", name: "Rumble", values: ["OFF", "LIGHT", "STRONG"], def: 1,
         help: "Rumble on hits, falls in battle, screen shakes and new achievements." },
-    { symbol: "asatDimIdle", name: "Dim When Idle", values: ["OFF", "1 MIN", "5 MIN"], def: 2,
+    { symbol: "asatDimIdle", second: true, name: "Dim When Idle", values: ["OFF", "1 MIN", "5 MIN"], def: 2,
         help: "Bottom screen goes dark after that long without input. Never in battle." },
     // Always ON and not in the menu since 0.1.36 (player): a stored OFF is ignored.
     { symbol: "asatTouch", name: "Touch", values: ["OFF", "ON"], def: 1, hidden: true,
@@ -51,6 +54,8 @@ asat.option = (symbol) => {
     const v = typeof ConfigManager !== "undefined" ? ConfigManager[symbol] : undefined;
     return typeof v === "number" && o && v >= 0 && v < o.values.length ? v : o ? o.def : 0;
 };
+/** One screen: does the game draw its own battle lists? (Too narrow for the companion, or it's OFF.) */
+asat.ownLists = () => asat.oneScreen === 2 || (asat.oneScreen === 1 && !asat.option("asatCompanion"));
 asat.stepOption = (win, symbol, delta, wrap) => {
     const o = asat.optionDef(symbol);
     const n = o.values.length;
@@ -96,7 +101,7 @@ nwcompat.patches.push({
             Name: "\\i[70]" + o.name,
             HelpDesc: js("<wordwrap>" + o.help),
             Symbol: o.symbol,
-            ShowHide: js("show = true;"),
+            ShowHide: js(o.second ? "show = !asat.oneScreen;" : o.one ? "show = !!asat.oneScreen;" : "show = true;"),
             Enable: js("enabled = true;"),
             Ext: js("ext = 0;"),
             MakeCommandCode: js("this.addCommand(name, symbol, enabled, ext);"),
@@ -111,7 +116,7 @@ nwcompat.patches.push({
         const cats = Yanfly.Param.OptionsCategories;
         const category = {
             Name: "\\i[7]Companion", // player, 0.1.37 (was "Thor": one device's name)
-            HelpDesc: js("<wordwrap>Bottom screen, fast forward, rumble and other additions from ISAT-android."),
+            HelpDesc: js("<wordwrap>" + (asat.oneScreen ? "Map markers" : "Bottom screen") + ", fast forward, rumble and other additions from ISAT-android."),
             OptionsList: asat.OPTIONS.filter((o) => !o.hidden).map(entry),
         };
         // The game's Fullscreen switch (General): our picture is always full screen (player, 0.1.36).
