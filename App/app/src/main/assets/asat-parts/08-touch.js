@@ -24,6 +24,13 @@ nwcompat.patches.push({
         const on = () => { try { return asat.option("asatTouch") === 1; } catch (e) { return false; } };
         Object.defineProperty(TouchInput, "_touchInputEnabled", { configurable: true, get: on, set() {} });
 
+        // The prologue turns the mouse off by never listening (AS_InputSettings): listen after all.
+        if (asat.game === "prologue") {
+            TouchInput.initialize = function () {
+                this.clear();
+                this._setupEventHandlers();
+            };
+        }
         Scene_Map.prototype.processMapTouch = function () {};
         TouchInput.isCancelled = function () { return false; };
         // Extra fingers do nothing (player, 0.1.36: a two-finger tap went back). RPG Maker turns a

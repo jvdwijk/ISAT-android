@@ -92,7 +92,7 @@ object ProblemReport {
         part("App and device") { about(ctx, gameDir) }
         part("Steam") {
             val s = SteamAccount.state.value
-            val d = GameDownload.state.value
+            val d = GameDownload.current.state.value
             "signed in: ${s.account != null}, cloud saves: ${s.cloudOn}, last sync: ${if (s.cloudAt > 0) time(s.cloudAt) else "never"}\n" +
                 "last answers: ${listOfNotNull(s.note, s.error, s.cloudNote, s.cloudError).joinToString(" | ").ifEmpty { "-" }}\n" +
                 "game files: ${d.phase ?: "-"}, unfinished: ${d.unfinished}, installed ${d.installedGid}, latest ${d.latestGid}, ${d.message ?: "no message"}"
@@ -123,6 +123,7 @@ object ProblemReport {
             "screens: $screens",
             "memory: ${mb(mem.availMem)} free of ${mb(mem.totalMem)}, low: ${mem.lowMemory}",
             "storage: ${gameDir?.let { mb(File(it).usableSpace) } ?: "?"} free",
+            "game: ${Prefs(ctx).game.id}",
             "game folder: ${gameDir ?: "not set"}, complete: ${gameDir != null && GameSetup.isGameDir(gameDir)}",
             "mods: ${mods.orEmpty().ifEmpty { "none" }}",
         ).joinToString("\n")

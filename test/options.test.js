@@ -93,3 +93,77 @@ test("rumble: scaled by the option, clamped to what the motor takes, silent when
     ctx.asat.rumble(100, 200);
     assert.deepEqual(pulses, [[100, 120], [1000, 255], [20, 1]]);
 });
+
+test("the prologue's plain OPTIONS list gets our entries, steps them and stores them", () => {
+    function Window_Options() { this._list = []; this.i = 0; }
+    Object.assign(Window_Options.prototype, {
+        makeCommandList() { this.addCommand("Fullscreen", "fullscreen"); this.addCommand("Music", "bgmVolume"); },
+        addCommand(name, symbol) { this._list.push({ name, symbol }); },
+        commandSymbol(i) { return this._list[i].symbol; },
+        findSymbol(s) { return this._list.findIndex((c) => c.symbol === s); },
+        index() { return this.i; },
+        redrawItem() {},
+        windowWidth: () => 400, statusWidth: () => 120,
+        statusText: () => "game", processOk() { this.game = "ok"; }, cursorRight() { this.game = "right"; }, cursorLeft() {},
+    });
+    const ConfigManager = { makeData: () => ({ bgmVolume: 100 }), applyData() {} };
+    const ctx = load();
+    set(ctx, { Window_Options, ConfigManager, SoundManager: { playCursor() {} }, StorageManager: { load: () => '{"asatRumble":2}' } });
+    ctx.asat.plainOptions();
+    ctx.asat.readStoredOptions();
+    assert.equal(ConfigManager.asatRumble, 2);
+    const w = new Window_Options();
+    w.makeCommandList();
+    const symbols = w._list.map((c) => c.symbol);
+    assert.equal(symbols[0], "bgmVolume"); // fullscreen is gone
+    assert.ok(symbols.includes("asatScenes"));
+    assert.ok(!symbols.includes("asatCompanion")); // one screen only
+    assert.ok(!symbols.includes("asatTouch")); // hidden
+    w.processOk(); // the game's own entry still does the game's thing
+    assert.equal(w.game, "ok");
+    assert.equal(w.statusText(0), "game");
+    w.i = w.findSymbol("asatRumble");
+    w.game = "";
+    assert.equal(w.statusText(w.i), "◀ STRONG  ");
+    w.cursorRight(); // clamps
+    assert.equal(ConfigManager.asatRumble, 2);
+    w.processOk(); // wraps
+    assert.equal(ConfigManager.asatRumble, 0);
+    assert.equal(w.game, "");
+    const data = ConfigManager.makeData();
+    assert.equal(data.asatRumble, 0);
+    assert.equal(data.bgmVolume, 100);
+    ConfigManager.applyData({ asatRumble: 1 });
+    assert.equal(ConfigManager.asatRumble, 1);
+});
+
+test("the prologue's highlight bar sits on the text, behind it; other parts are left alone", () => {
+    const { patch } = require("./harness");
+    const calls = [];
+    function Window() {
+        this._windowContentsSprite = { n: "text" };
+        this._windowCursorSprite = { n: "bar" };
+        this.children = [this._windowContentsSprite, this._windowCursorSprite];
+        this._padding = 18;
+        this.origin = { x: 0, y: 5 };
+    }
+    Window.prototype._setRectPartsGeometry = (sprite, s, d, m) => calls.push([sprite.n, d.x, d.y, d.width, d.height, m]);
+    Window.prototype.addChildAt = function (c, i) {
+        this.children.splice(this.children.indexOf(c), 1);
+        this.children.splice(i, 0, c);
+    };
+    const ctx = load({ asatNative: { game: () => "prologue" } });
+    set(ctx, { Window });
+    patch(ctx, "asat-cursor-place");
+    const w = new Window();
+    w._setRectPartsGeometry(w._windowCursorSprite, {}, { x: 10, y: 20, width: 100, height: 36 }, 4);
+    w._setRectPartsGeometry(w._windowContentsSprite, {}, { x: 1, y: 2, width: 3, height: 4 }, 5);
+    assert.deepEqual(calls, [["bar", 28, 33, 100, 36, 4], ["text", 1, 2, 3, 4, 5]]);
+    assert.deepEqual(w.children.map((c) => c.n), ["bar", "text"]);
+    assert.throws(() => patch(load(), "asat-cursor-place")); // In Stars and Time doesn't get it
+});
+
+test("the game id comes from the app, In Stars and Time without one", () => {
+    assert.equal(load().asat.game, "isat");
+    assert.equal(load({ asatNative: { game: () => "prologue" } }).asat.game, "prologue");
+});

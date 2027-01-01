@@ -32,21 +32,21 @@ import `in`.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback
  */
 object SteamPresence {
     private const val TAG = "ASAT-steam"
-    private const val APP_ID = 1677310
     private const val LOGIN_ID = 0x41534150 // "ASAP" (SteamAccount uses "ASAT")
     /** Waits between connection attempts; the last one repeats. */
     private val BACKOFF = longArrayOf(3_000, 5_000, 10_000, 20_000, 30_000, 60_000)
     /** Answers that a retry can't fix: the login is no longer good (SteamAccount's sync reports it). */
     private val LOGIN_BAD = setOf(EResult.InvalidPassword, EResult.AccessDenied, EResult.Expired, EResult.Revoked, EResult.InvalidSignature)
 
-    private class Run { @Volatile var active = true }
+    private class Run(val appId: Int) { @Volatile var active = true }
     private var run: Run? = null
 
     /** [onOnline]: called (on our thread) each time Steam is reached, to send what was missed offline. */
     @Synchronized
-    fun start(onOnline: () -> Unit) {
+    fun start(game: Game, onOnline: () -> Unit) {
+        if (SteamAccount.blocked("playing")) return
         if (run != null || !SteamAccount.signedIn || !SteamAccount.state.value.playingOn) return
-        val r = Run()
+        val r = Run(game.appId)
         run = r
         Thread({ loop(r, onOnline) }, "steam-presence").apply { isDaemon = true }.start()
     }
@@ -90,7 +90,7 @@ object SteamPresence {
 
         fun report(playing: Boolean) {
             val msg = ClientMsgProtobuf<CMsgClientGamesPlayed.Builder>(CMsgClientGamesPlayed::class.java, EMsg.ClientGamesPlayedWithDataBlob)
-            if (playing) msg.body.addGamesPlayed(CMsgClientGamesPlayed.GamePlayed.newBuilder().setGameId(APP_ID.toLong()).setProcessId(android.os.Process.myPid()))
+            if (playing) msg.body.addGamesPlayed(CMsgClientGamesPlayed.GamePlayed.newBuilder().setGameId(r.appId.toLong()).setProcessId(android.os.Process.myPid()))
             client.send(msg)
             reported = playing
             Log.i(TAG, if (playing) "presence: told Steam the game is running" else "presence: told Steam the game stopped")

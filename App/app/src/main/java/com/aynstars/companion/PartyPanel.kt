@@ -70,16 +70,21 @@ private fun Cards(party: List<Member>, onOpen: (Int) -> Unit) {
     }
 }
 
-/** Portrait on the game's white, name / LV / HP on a black band, like the menu's actor huds. */
+/** What's behind the portrait: white in In Stars and Time's menu, black in the prologue's. */
+private val Member.paper get() = if (art.startsWith("img/SumRndmDde/")) Night else Ink
+
+/** Portrait on the game's own colour, name / LV / HP on a black band, like the menu's actor huds. */
 @Composable
 private fun MemberCard(p: Member, modifier: Modifier, onClick: () -> Unit) {
     Column(modifier.border(1.dp, Ink).clickable(onClick = onClick)) {
-        Box(Modifier.fillMaxWidth().weight(1f).background(Ink)) {
+        Box(Modifier.fillMaxWidth().weight(1f).background(p.paper)) {
             MenuArt(p.art, Modifier.fillMaxSize())
             if (p.dead) Box(Modifier.fillMaxSize().background(Night.copy(alpha = 0.55f)))
         }
         Column(Modifier.fillMaxWidth().background(Night).padding(horizontal = 8.dp, vertical = 6.dp)) {
-            Text(p.name.uppercase(), fontSize = 16.sp, color = if (p.dead) Dim else Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Long names get smaller instead of cut off: 11 letters fit at 16 sp (the font is fixed-width).
+            val size = (16f * 11 / p.name.length.coerceAtLeast(11)).coerceAtLeast(10f)
+            Text(p.name.uppercase(), fontSize = size.sp, lineHeight = 20.sp, color = if (p.dead) Dim else Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
             HpBar(p.hp.toFloat() / p.mhp.coerceAtLeast(1))
             Spacer(Modifier.height(2.dp))
@@ -124,7 +129,7 @@ private fun Page(
             Panel(Modifier.fillMaxWidth().heightIn(min = 52.dp), padding = 10.dp, onClick = onBack) {
                 Text("◂ ALL", fontSize = 16.sp, maxLines = 1, modifier = Modifier.align(Alignment.CenterStart))
             }
-            Box(Modifier.fillMaxWidth().weight(1f).border(1.dp, Ink).background(Ink).clipToBounds()) {
+            Box(Modifier.fillMaxWidth().weight(1f).border(1.dp, Ink).background(m.paper).clipToBounds()) {
                 val zoom = if (m.extra) 2.4f else 1f
                 MenuArt(m.art, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom }, BiasAlignment(0f, if (m.extra) 0f else -0.2f))
             }
@@ -155,7 +160,7 @@ private fun NarrowPage(m: Member, onBack: () -> Unit, flip: (Int) -> Unit, detai
                 Text(sign, fontSize = 20.sp, modifier = Modifier.align(Alignment.Center))
             }
         }
-        Box(Modifier.fillMaxWidth().height(170.dp).border(1.dp, Ink).background(Ink).clipToBounds()) {
+        Box(Modifier.fillMaxWidth().height(170.dp).border(1.dp, Ink).background(m.paper).clipToBounds()) {
             val zoom = if (m.extra) 2.4f else 1f
             MenuArt(m.art, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom }, BiasAlignment(0f, if (m.extra) 0f else -0.2f))
         }

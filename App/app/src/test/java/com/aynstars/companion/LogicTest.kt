@@ -196,14 +196,48 @@ class LogicTest {
         assertFalse(GameSetup.isGameDir(null))
     }
 
+    // ── Two games ───────────────────────────────────────────────────────────
+
+    private fun www(title: String): File = tmp.newFolder().also {
+        File(it, "index.html").writeText("<title>$title</title>")
+        File(it, "data").mkdirs()
+        File(it, "data/System.json").writeText("{}")
+    }
+
+    @Test fun eachGameIsToldApart() {
+        val isat = www("In Stars and Time").path
+        val prologue = www("START AGAIN START AGAIN START AGAIN: a prologue").path
+        assertEquals(Game.ISAT, Game.at(isat))
+        assertEquals(Game.PROLOGUE, Game.at(prologue))
+        assertNull(Game.at(www("Another game").path))
+        assertFalse(GameSetup.isGameDir(prologue, Game.ISAT))
+        assertFalse(GameSetup.isGameDir(isat, Game.PROLOGUE))
+    }
+
+    @Test fun theGamesShareNoFolder() {
+        val (a, b) = Game.values().toList()
+        assertTrue(a.dir != b.dir && a.backups != b.backups && a.dirKey != b.dirKey && a.appId != b.appId)
+        assertEquals("gameDir", Game.ISAT.dirKey) // installs from before there were two
+        assertEquals(Game.ISAT, Game.byId(null))
+        assertEquals(Game.ISAT, Game.byId("unknown"))
+        assertEquals(Game.PROLOGUE, Game.byId("prologue"))
+    }
+
+    @Test fun onlyInStarsAndTimeSyncsWithSteamCloud() {
+        assertNull(SteamAccount.cloudDir(www("START AGAIN START AGAIN START AGAIN: a prologue").path))
+        assertNull(SteamAccount.cloudDir(null))
+        val isat = www("In Stars and Time").path
+        assertEquals(File(isat, "save"), SteamAccount.cloudDir(isat))
+    }
+
     /** The download folder: www/ inside, as GameDownload.scan() gets it. */
     private fun downloadDir(): File = tmp.newFolder().also { gameDir().copyRecursively(File(it, "www")) }
 
     @Test fun aHalfDownloadedGameIsNotReady() {
         val dir = downloadDir()
         File(dir, GameDownload.UNFINISHED_FILE).writeText("")
-        GameDownload.scan(dir)
-        val s = GameDownload.state.value
+        GameDownload.of(Game.ISAT).scan(dir)
+        val s = GameDownload.of(Game.ISAT).state.value
         assertTrue(s.unfinished)
         assertEquals(GameDownload.Phase.Paused, s.phase)
         assertEquals(0L, s.installedGid)
@@ -213,8 +247,8 @@ class LogicTest {
         val dir = downloadDir()
         File(dir, "asat-install.json").writeText("""{"gid":"42"}""")
         File(dir, GameDownload.UNFINISHED_FILE).writeText("") // killed between the record and the marker's delete
-        GameDownload.scan(dir)
-        val s = GameDownload.state.value
+        GameDownload.of(Game.ISAT).scan(dir)
+        val s = GameDownload.of(Game.ISAT).state.value
         assertFalse(s.unfinished)
         assertEquals(GameDownload.Phase.Installed, s.phase)
         assertEquals(42L, s.installedGid)
@@ -261,7 +295,7 @@ class LogicTest {
     // ── Save backups ────────────────────────────────────────────────────────
 
     private fun backupGame(): Pair<File, File> {
-        SaveBackup.root = File(tmp.newFolder(), "save-backups")
+        SaveBackup.testRoot = File(tmp.newFolder(), "save-backups")
         val game = tmp.newFolder()
         return game to File(game, "save").apply { mkdirs() }
     }
@@ -287,7 +321,7 @@ class LogicTest {
 
     @Test fun onlyOldAutomaticBackupsAreRemoved() {
         val (game, save) = backupGame()
-        fun old(name: String) = File(SaveBackup.root, name).apply { mkdirs(); File(this, "file1.rpgsave").writeText(name) }
+        fun old(name: String) = File(SaveBackup.testRoot, name).apply { mkdirs(); File(this, "file1.rpgsave").writeText(name) }
         val mine = old("2020-01-01_00-00-00")
         val cloud = old("before-cloud_2020-01-01_00-00-00")
         val other = old("auto_notes")
@@ -320,17 +354,17 @@ class LogicTest {
 
     @Test fun aHalfMadeBackupIsNotListed() {
         val (game, save) = backupGame()
-        File(SaveBackup.root, "auto_2021-01-01_00-00-00.part").apply { mkdirs(); File(this, "file1.rpgsave").writeText("half") }
+        File(SaveBackup.testRoot, "auto_2021-01-01_00-00-00.part").apply { mkdirs(); File(this, "file1.rpgsave").writeText("half") }
         assertEquals(0, SaveBackup.all().size)
-        SaveBackup.root = tmp.newFile() // can't be written into
+        SaveBackup.testRoot = tmp.newFile() // can't be written into
         File(save, "file1.rpgsave").writeText("one")
         SaveBackup.auto(game.path)
         assertTrue(SaveBackup.autoError != null)
     }
 
     @Test fun aGameCopiedByHandIsReady() {
-        GameDownload.scan(downloadDir())
-        assertFalse(GameDownload.state.value.unfinished)
-        assertEquals(0L, GameDownload.state.value.installedGid)
+        GameDownload.of(Game.ISAT).scan(downloadDir())
+        assertFalse(GameDownload.of(Game.ISAT).state.value.unfinished)
+        assertEquals(0L, GameDownload.of(Game.ISAT).state.value.installedGid)
     }
 }

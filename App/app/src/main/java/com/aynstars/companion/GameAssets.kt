@@ -28,7 +28,16 @@ object GameAssets {
     @Volatile private var gameDir: String? = null
     @Volatile private var iconSet: ImageBitmap? = null
 
-    fun init(dir: String) { gameDir = dir }
+    /** Another folder than before (the other game): nothing of the first one stays. */
+    @Synchronized
+    fun init(dir: String) {
+        if (dir == gameDir) return
+        gameDir = dir
+        iconSet = null
+        fontCache = null
+        faces.evictAll()
+        arts.evictAll()
+    }
 
     /** The game's UI font (VCR OSD Mono), or null if missing. */
     // Not lazy: the launcher can ask before the game folder is known; a miss isn't remembered.
@@ -83,9 +92,12 @@ object GameAssets {
 
     private val arts = android.util.LruCache<String, ImageBitmap>(8)
 
-    /** A menu portrait (img/menus/..., ~640×594, transparent), path as the game gave it. */
+    /** Where the menu portraits are: In Stars and Time, the prologue. */
+    private val MENU_DIRS = listOf("img/menus/", "img/SumRndmDde/menu/")
+
+    /** A menu portrait (~640×594 or 394×594, transparent), path as the game gave it. */
     suspend fun menuArt(path: String): ImageBitmap? {
-        if (!path.startsWith("img/menus/") || path.contains("..")) return null
+        if (MENU_DIRS.none { path.startsWith(it) } || path.contains("..")) return null
         arts.get(path)?.let { return it }
         val dir = gameDir ?: return null
         return withContext(Dispatchers.IO) {

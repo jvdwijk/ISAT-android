@@ -1,6 +1,70 @@
 // Ayn Stars And Time patches, part 5 of 18: Activity, rumble, quitting, sleep, keep the last frame.
 // index.html loads every part in order; they share the global `asat` (defined in 01-input.js).
 
+// 1g. The prologue's VE_BasicModule finds its settings by its script's address, which nwcompat
+//     replaces (its fix, patches/instarsandtime/loader.js, only runs for In Stars and Time).
+if (asat.game === "prologue") {
+    nwcompat.patches.push({
+        stage: "scriptload",
+        target: "common",
+        name: "asat-ve-loader",
+        scripts: ["VE_BasicModule"],
+        patch: (script) => {
+            script.source = script.source.replace(/script\.src/g, "script._url");
+        },
+    });
+}
+
+// 1g2. The prologue's title has a link to a store page (YEP_ExternalLinks). In a WebView
+//      window.open puts that page in place of the game: leave the entry out and open nothing.
+if (asat.game === "prologue") {
+    nwcompat.patches.push({
+        stage: "onload",
+        target: "common",
+        name: "asat-no-links",
+        patch: () => {
+            window.open = () => ({ focus() {}, close() {} });
+            const make = Window_TitleCommand.prototype.makeCommandList;
+            Window_TitleCommand.prototype.makeCommandList = function () {
+                make.apply(this, arguments);
+                this._list = this._list.filter((c) => c.symbol !== "homePage");
+            };
+        },
+    });
+    // START opens and closes the menu, as in In Stars and Time (the prologue itself only has Y).
+    nwcompat.patches.push({
+        stage: "onload",
+        target: "common",
+        name: "asat-start-menu",
+        patch: () => {
+            Input.gamepadMapper[9] = Input.gamepadMapper[9] || "escape";
+        },
+    });
+    // The grey bar behind the chosen line sat up and left of it: nwcompat's cursor leaves out the
+    // window's padding and lies over the text. MV's own (rpg_core _refreshCursor) adds the padding
+    // and draws it under the text. Here and not in _refreshCursor: SRD_BattleStatusCustomizer
+    // keeps its own copy of that one.
+    nwcompat.patches.push({
+        stage: "onload",
+        target: "common",
+        name: "asat-cursor-place",
+        patch: () => {
+            const place = Window.prototype._setRectPartsGeometry;
+            if (!place) return;
+            Window.prototype._setRectPartsGeometry = function (sprite, srect, drect, m) {
+                if (sprite !== this._windowCursorSprite) return place.apply(this, arguments);
+                const text = this.children.indexOf(this._windowContentsSprite);
+                if (text >= 0 && this.children.indexOf(sprite) > text) this.addChildAt(sprite, text);
+                const pad = this._padding;
+                place.call(this, sprite, srect, {
+                    x: drect.x + pad - this.origin.x, y: drect.y + pad - this.origin.y,
+                    width: drect.width, height: drect.height,
+                }, m);
+            };
+        },
+    });
+}
+
 // 1h. Activity, for Dim When Idle (the 2nd screen dims after no button or touch for a while).
 asat.lastActivity = Date.now();
 nwcompat.patches.push({

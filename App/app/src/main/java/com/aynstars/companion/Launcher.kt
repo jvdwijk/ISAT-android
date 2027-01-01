@@ -115,7 +115,8 @@ fun IsatButton(
 }
 
 /** The one line under PLAY: where the saves stand. */
-private fun saveStatus(s: SteamAccount.State): Pair<String, Color> = when {
+private fun saveStatus(game: Game, s: SteamAccount.State): Pair<String, Color> = when {
+    !game.steamExtras -> "Saves stay on this device · backed up when you press PLAY" to Dim
     s.account == null -> "Saves stay on this device · Steam not connected" to Dim
     s.running -> (s.step.ifEmpty { "Syncing with Steam…" }) to Dim
     s.cloudError != null || s.error != null -> "Steam sync had a problem: see Saves & Steam" to Bad
@@ -132,10 +133,10 @@ private fun whenText(t: Long): String {
 }
 
 @Composable
-private fun Title(small: Boolean = false) {
-    Text("✦", fontSize = if (small) 34.sp else 56.sp, color = Ink.copy(alpha = 0.9f))
+private fun Title(game: Game, small: Boolean = false, smallStar: Boolean = small) {
+    Text("✦", fontSize = if (smallStar) 34.sp else 56.sp, color = Ink.copy(alpha = 0.9f))
     Spacer(Modifier.height(if (small) 6.dp else 12.dp))
-    Text("IN STARS AND TIME", fontSize = if (small) 22.sp else 30.sp, letterSpacing = 6.sp)
+    Text(game.title.uppercase(), fontSize = if (small) 22.sp else 30.sp, letterSpacing = 6.sp)
     Spacer(Modifier.height(6.dp))
     VersionLine()
 }
@@ -187,21 +188,22 @@ private fun VersionLine() {
     }
 }
 
-/** True when [gameDir] is the www folder inside the Steam download folder (GameDownload.DOWNLOAD_DIR). */
+/** True when [gameDir] is the www folder inside the Steam download folder (GameDownload.downloadDir) of either game. */
 fun isDownloadDir(gameDir: String): Boolean =
-    runCatching { java.io.File(gameDir).canonicalPath == java.io.File(GameDownload.DOWNLOAD_DIR, "www").canonicalPath }.getOrDefault(false)
+    runCatching { Game.values().any { java.io.File(gameDir).canonicalPath == java.io.File(it.copyTarget).canonicalPath } }.getOrDefault(false)
 
 /** Setup is done: the title, PLAY (focused, A starts it), the save line, the two settings buttons. */
 @Composable
-fun ReadyScreen(gameDir: String, onPlay: () -> Unit, onSettings: (SettingsTab) -> Unit) {
+fun ReadyScreen(game: Game, gameDir: String, tabs: @Composable () -> Unit, onPlay: () -> Unit, onSettings: (SettingsTab) -> Unit) {
     val steam by SteamAccount.state.collectAsState()
     // The game from Steam (GameDownload): an update to install, or one running. Only for the
     // folder the app downloads into; a game somewhere else is the player's own business.
     val ctx0 = androidx.compose.ui.platform.LocalContext.current
-    val steamGame = remember(gameDir) { GameDownload.init(ctx0); GameDownload.scan(); isDownloadDir(gameDir) }
-    val dl by GameDownload.state.collectAsState()
-    LaunchedEffect(steamGame) { if (steamGame && GameDownload.installed()) withContext(Dispatchers.IO) { GameDownload.checkLatest() } }
-    val gameBusy = steamGame && dl.running && dl.dir == GameDownload.DOWNLOAD_DIR.path
+    val gd = remember { GameDownload.of(game) }
+    val steamGame = remember(gameDir) { GameDownload.init(ctx0); gd.scan(); isDownloadDir(gameDir) }
+    val dl by gd.state.collectAsState()
+    LaunchedEffect(steamGame) { if (steamGame && gd.installed()) withContext(Dispatchers.IO) { gd.checkLatest() } }
+    val gameBusy = steamGame && dl.running && dl.dir == gd.downloadDir.path
     // A download, check or update that stopped halfway: finish it first, no PLAY on missing or mixed files.
     val unfinished = steamGame && dl.unfinished && !gameBusy
     var dlError by remember { mutableStateOf<String?>(null) }
@@ -218,25 +220,28 @@ fun ReadyScreen(gameDir: String, onPlay: () -> Unit, onSettings: (SettingsTab) -
     LaunchedEffect(gameBusy) { runCatching { play.requestFocus() } }
     Box(Modifier.fillMaxSize().background(Night)) {
         StarField(count = 110, moving = true)
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        tabs()
         Column(
             // Scrolls only if it doesn't fit: without it, extra lines squash the bottom buttons flat.
-            Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)
+            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 24.dp, vertical = 8.dp)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Title()
-            Spacer(Modifier.height(26.dp))
+            // Small star, one row of buttons: with the tabs on top the page just fits the screen.
+            Title(game, smallStar = true)
+            Spacer(Modifier.height(20.dp))
             IsatButton(
                 when { gameBusy -> if (dl.updating) "UPDATING…" else "DOWNLOADING…"; unfinished -> "RESUME"; waiting -> "SYNCING…"; else -> "PLAY" },
                 onClick = {
                     if (unfinished) startUpdate()
-                    else if (steam.running && steam.account != null && steam.cloudOn && !waiting) waiting = true else onPlay()
+                    else if (game.steamExtras && steam.running && steam.account != null && steam.cloudOn && !waiting) waiting = true else onPlay()
                 },
                 Modifier.width(340.dp), big = true, focus = play, enabled = !gameBusy,
             )
             Spacer(Modifier.height(10.dp))
-            val (msg, color) = saveStatus(steam)
+            val (msg, color) = saveStatus(game, steam)
             Text(
                 if (waiting) "Starts as soon as your saves are synced · press again to play now" else msg,
                 fontSize = 15.sp, color = if (waiting) Dim else color, textAlign = TextAlign.Center,
@@ -267,7 +272,7 @@ fun ReadyScreen(gameDir: String, onPlay: () -> Unit, onSettings: (SettingsTab) -
                 }
             }
             // Under the UPDATE / RESUME button; a reason it couldn't start wins over the last run's failure.
-            val failed = dl.message?.takeIf { steamGame && dl.phase == GameDownload.Phase.Failed && dl.dir == GameDownload.DOWNLOAD_DIR.path }
+            val failed = dl.message?.takeIf { steamGame && dl.phase == GameDownload.Phase.Failed && dl.dir == gd.downloadDir.path }
             (dlError ?: failed?.let { "Game files: $it" })?.let {
                 Spacer(Modifier.height(6.dp))
                 Text(it, fontSize = 14.sp, color = Bad, textAlign = TextAlign.Center)
@@ -276,9 +281,9 @@ fun ReadyScreen(gameDir: String, onPlay: () -> Unit, onSettings: (SettingsTab) -
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 IsatButton(if (steam.account != null) "STEAM & SAVES ›" else "SAVES · CONNECT STEAM ›", onClick = { onSettings(SettingsTab.STEAM) })
                 IsatButton("MODS ›", onClick = { onSettings(SettingsTab.MODS) })
+                ReportButton()
             }
-            Spacer(Modifier.height(12.dp))
-            ReportButton()
+        }
         }
     }
 }
@@ -293,6 +298,47 @@ private fun ReportButton() {
         busy = true
         scope.launch { try { ProblemReport.share(activity) } finally { busy = false } }
     })
+}
+
+/**
+ * The games at the top of the launcher, in the settings tabs' style: L2/R2, a tap or a sideways
+ * swipe on the bar picks one. Not focusable, so PLAY keeps the controller's focus.
+ */
+@Composable
+fun GameTabs(game: Game, enabled: Boolean, onPick: (Game) -> Unit) {
+    val all = Game.values()
+    val on by androidx.compose.runtime.rememberUpdatedState(enabled)
+    val step = { s: Int -> all.getOrNull(game.ordinal + s)?.let { if (on) onPick(it) } }
+    LaunchedEffect(game) { LauncherTabs.step.collect { step(it) } }
+    var drag by remember { mutableStateOf(0f) }
+    Row(
+        Modifier.fillMaxWidth().pointerInput(game) {
+            detectHorizontalDragGestures(
+                onDragStart = { drag = 0f },
+                onDragEnd = { if (drag < -120f) step(1) else if (drag > 120f) step(-1) },
+                onHorizontalDrag = { _, d: Float -> drag += d },
+            )
+        }.padding(top = 10.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("L2", fontSize = 13.sp, color = Dim)
+        Spacer(Modifier.width(12.dp))
+        for (g in all) {
+            val here = g == game
+            Box(
+                Modifier
+                    .pointerInput(g, game) { detectTapGestures { if (!here && on) onPick(g) } }
+                    .border(if (here) 2.dp else 0.dp, if (here) Ink else Color.Transparent)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Text(g.title.uppercase(), fontSize = 15.sp, letterSpacing = 2.sp, color = if (here) Ink else Dim)
+            }
+            Spacer(Modifier.width(8.dp))
+        }
+        Spacer(Modifier.width(4.dp))
+        Text("R2", fontSize = 13.sp, color = Dim)
+    }
 }
 
 /** The two settings pages; L2/R2, a tap on a tab or a swipe switches. */
@@ -415,6 +461,7 @@ fun SettingsPage(gameDir: String, start: SettingsTab, onBack: () -> Unit) {
 
 @Composable
 private fun SteamPage(gameDir: String, first: FocusRequester, onRestore: () -> Unit) {
+    val game = remember { Game.current }
     val steam by SteamAccount.state.collectAsState()
     var local by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(gameDir) { local = withContext(Dispatchers.IO) { AchievementList.localAchievements(gameDir) } }
@@ -425,8 +472,10 @@ private fun SteamPage(gameDir: String, first: FocusRequester, onRestore: () -> U
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(gap)) {
             Card("STEAM ACCOUNT", Modifier.fillMaxWidth()) {
                 Line(
-                    "Sign in with the Steam app on your phone (scan a QR code): achievements go to your account, " +
-                        "the Achievements screen shows real icons, saves sync with Steam Cloud. The login stays on this device, encrypted.",
+                    if (game.steamExtras) "Sign in with the Steam app on your phone (scan a QR code): achievements go to your account, " +
+                        "the Achievements screen shows real icons, saves sync with Steam Cloud. The login stays on this device, encrypted."
+                    else "Sign in with the Steam app on your phone (scan a QR code) to download the game and show it as playing. " +
+                        "Steam has no achievements or cloud saves for it. The login stays on this device, encrypted.",
                     Dim,
                 )
                 if (steam.running) {
@@ -441,6 +490,25 @@ private fun SteamPage(gameDir: String, first: FocusRequester, onRestore: () -> U
                 steam.error?.let { Line(it, Bad) }
             }
             BackupsCard(gameDir, Modifier.fillMaxWidth(0.5f), null, onRestore)
+        }
+        return
+    }
+    if (!game.steamExtras) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
+            // More height for the top row, as below: its text squashed the SIGN OUT button.
+            Row(Modifier.weight(1.3f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                Card("ACCOUNT", Modifier.weight(1f).fillMaxHeight()) {
+                    Line("Signed in as ${steam.shownName}", lines = 1)
+                    Line("No achievements or cloud saves on Steam: saves stay on this device.", Dim, small = true, lines = 3)
+                    Spacer(Modifier.weight(1f))
+                    IsatButton("SIGN OUT", enabled = !steam.running, onClick = { SteamAccount.signOut() })
+                }
+                PlayingCard(steam, Modifier.weight(1f).fillMaxHeight())
+            }
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                if (isDownloadDir(gameDir)) GameFilesCard(Modifier.weight(1f).fillMaxHeight())
+                BackupsCard(gameDir, Modifier.weight(1f).fillMaxHeight(), first, onRestore, fill = true)
+            }
         }
         return
     }
@@ -482,14 +550,19 @@ private fun SteamPage(gameDir: String, first: FocusRequester, onRestore: () -> U
             }
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            Card("SHOW AS PLAYING", Modifier.weight(0.8f).fillMaxHeight()) {
-                Line(if (steam.playingOn) "On · Steam shows you in-game" else "Off · not shown on Steam", if (steam.playingOn) Ink else Dim, lines = 2)
-                Spacer(Modifier.weight(1f))
-                IsatButton(if (steam.playingOn) "TURN OFF" else "TURN ON", onClick = { SteamAccount.setPlayingOn(!steam.playingOn) })
-            }
+            PlayingCard(steam, Modifier.weight(0.8f).fillMaxHeight())
             if (isDownloadDir(gameDir)) GameFilesCard(Modifier.weight(1f).fillMaxHeight())
             BackupsCard(gameDir, Modifier.weight(1.1f).fillMaxHeight(), null, onRestore, fill = true)
         }
+    }
+}
+
+@Composable
+private fun PlayingCard(steam: SteamAccount.State, modifier: Modifier) {
+    Card("SHOW AS PLAYING", modifier) {
+        Line(if (steam.playingOn) "On · Steam shows you in-game" else "Off · not shown on Steam", if (steam.playingOn) Ink else Dim, lines = 2)
+        Spacer(Modifier.weight(1f))
+        IsatButton(if (steam.playingOn) "TURN OFF" else "TURN ON", onClick = { SteamAccount.setPlayingOn(!steam.playingOn) })
     }
 }
 
@@ -500,11 +573,12 @@ private fun SteamPage(gameDir: String, first: FocusRequester, onRestore: () -> U
  */
 @Composable
 private fun GameFilesCard(modifier: Modifier) {
-    val dl by GameDownload.state.collectAsState()
+    val gd = remember { GameDownload.current }
+    val dl by gd.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
     val start = rememberStartDownload { error = it }
-    val mine = dl.dir == GameDownload.DOWNLOAD_DIR.path
-    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { GameDownload.checkLatest() } }
+    val mine = dl.dir == gd.downloadDir.path
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { gd.checkLatest() } }
     val paused = mine && dl.phase == GameDownload.Phase.Paused
     Card("GAME FILES", modifier) {
         when {
@@ -556,7 +630,7 @@ private fun GameFilesCard(modifier: Modifier) {
             onClick = {
                 when {
                     checking -> Unit
-                    running -> GameDownload.pause()
+                    running -> gd.pause()
                     else -> { error = null; start() }
                 }
             },
@@ -620,7 +694,7 @@ private fun RestorePage(gameDir: String, first: FocusRequester) {
             steam.running -> Line("Waiting for Steam to finish…", Dim)
             else -> Line(
                 "This replaces all your saves. The ones you have now are kept as a backup in this list." +
-                    if (steam.account != null && steam.cloudOn) " Saves that aren't in the backup can come back from Steam Cloud." else "",
+                    if (steam.account != null && steam.cloudOn && Game.current.steamExtras) " Saves that aren't in the backup can come back from Steam Cloud." else "",
                 Dim,
             )
         }
@@ -773,14 +847,16 @@ private fun ModsPage(gameDir: String, first: FocusRequester) {
 
 /** First run or something missing: the title and only the steps still to do. */
 @Composable
-fun SetupFrame(content: @Composable ColumnScope.() -> Unit) {
+fun SetupFrame(game: Game, tabs: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().background(Night)) {
         StarField(alpha = 0.6f, moving = true)
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        tabs()
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 40.dp, vertical = 28.dp),
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 40.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Title(small = true)
+            Title(game, small = true)
             Spacer(Modifier.height(28.dp))
             Column(
                 Modifier.fillMaxWidth(0.62f).border(1.dp, Ink).background(Night).padding(22.dp),
@@ -789,6 +865,7 @@ fun SetupFrame(content: @Composable ColumnScope.() -> Unit) {
             )
             Spacer(Modifier.height(16.dp))
             ReportButton()
+        }
         }
     }
 }
@@ -813,6 +890,7 @@ class LauncherPresentation(
     private val activity: ComponentActivity,
     display: Display,
     private val hint: StateFlow<String>,
+    private val game: StateFlow<Game>,
 ) : Presentation(activity, display) {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -822,12 +900,13 @@ class LauncherPresentation(
             setContent {
                 ProvideTextStyle(LocalTextStyle.current.copy(color = Ink, fontFamily = GameAssets.font ?: FontFamily.Monospace)) {
                     val text by hint.collectAsState()
+                    val shown by game.collectAsState()
                     Box(Modifier.fillMaxSize().background(Night), contentAlignment = Alignment.Center) {
                         StarField(moving = true)
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("✦", fontSize = 54.sp, color = Ink.copy(alpha = 0.85f))
                             Spacer(Modifier.height(10.dp))
-                            Text("IN STARS AND TIME", fontSize = 14.sp, color = Dim, letterSpacing = 4.sp)
+                            Text(shown.title.uppercase(), fontSize = 14.sp, color = Dim, letterSpacing = 4.sp)
                             if (text.isNotEmpty()) {
                                 Spacer(Modifier.height(36.dp))
                                 Text(text, fontSize = 16.sp, color = Ink.copy(alpha = 0.8f), letterSpacing = 2.sp, textAlign = TextAlign.Center)

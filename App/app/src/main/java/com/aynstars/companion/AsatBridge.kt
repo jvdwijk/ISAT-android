@@ -119,6 +119,12 @@ class AsatBridge(
     private val onRumble: (ms: Int, amplitude: Int) -> Unit,
     private val onUnlock: () -> Unit,
 ) {
+    private val game = Game.at(gameDir) ?: Game.ISAT
+
+    /** Which game this is ([Game.id]), for the few patches that differ (asat.game). */
+    @JavascriptInterface
+    fun game(): String = game.id
+
     /** The achievement list for the Achievements screen (AchievementList.json). */
     @JavascriptInterface
     fun achievements(): String = AchievementList.json(gameDir)

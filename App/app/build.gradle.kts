@@ -44,8 +44,8 @@ android {
         applicationId = "com.aynstars.companion"
         minSdk = 30
         targetSdk = 34
-        versionCode = 89
-        versionName = "0.3.1"
+        versionCode = 91
+        versionName = "0.3.3"
     }
 
     // One key for every build (debug included), so GitHub releases and builds from this PC
@@ -80,6 +80,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // Android's Log is a stub in unit tests: let it do nothing instead of throw.
+    testOptions { unitTests.isReturnDefaultValues = true }
 
     buildFeatures {
         compose = true

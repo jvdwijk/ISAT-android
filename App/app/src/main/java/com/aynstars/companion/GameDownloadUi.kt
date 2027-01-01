@@ -51,7 +51,8 @@ fun downloadLine(dl: GameDownload.State): String = when (dl.phase) {
 fun rememberStartDownload(onError: (String?) -> Unit): () -> Unit {
     val context = LocalContext.current
     remember { GameDownload.init(context); true }
-    val start = { onError(GameDownload.start()) }
+    val gd = remember { GameDownload.current }
+    val start = { onError(gd.start()) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { start() }
     return {
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -69,7 +70,7 @@ fun ColumnScope.DownloadProgress(dl: GameDownload.State, focus: FocusRequester? 
     } else {
         LinearProgressIndicator(progress = { dl.percent / 100f }, modifier = Modifier.width(400.dp).height(4.dp), color = Ink, trackColor = Faint)
     }
-    IsatButton("PAUSE", enabled = dl.phase != GameDownload.Phase.Checking, onClick = { GameDownload.pause() }, focus = focus)
+    IsatButton("PAUSE", enabled = dl.phase != GameDownload.Phase.Checking, onClick = { GameDownload.active.pause() }, focus = focus)
 }
 
 /**
@@ -80,17 +81,18 @@ fun ColumnScope.DownloadProgress(dl: GameDownload.State, focus: FocusRequester? 
 @Composable
 fun ColumnScope.DownloadStep(focus: FocusRequester) {
     val steam by SteamAccount.state.collectAsState()
-    val dl by GameDownload.state.collectAsState()
+    val gd = remember { GameDownload.current }
+    val dl by gd.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
     val download = rememberStartDownload { error = it }
     // Steam's sizes before the first press (anonymous, no account needed).
-    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { GameDownload.checkLatest(everyMs = 0L) } }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { gd.checkLatest(everyMs = 0L) } }
     LaunchedEffect(steam.account, steam.running, dl.running) { kotlinx.coroutines.delay(80); runCatching { focus.requestFocus() } }
     val size = dl.installBytes.takeIf { it > 0 }?.let { " (${mbText(it)})" } ?: ""
     when {
         dl.running -> DownloadProgress(dl, focus)
         steam.account == null -> {
-            Text("Download In Stars and Time$size from Steam. Sign in first: scan a QR code with the Steam app on your phone. You need the Steam account that owns the game.", fontSize = 15.sp, color = Dim)
+            Text("Download ${gd.game.title}$size from Steam. Sign in first: scan a QR code with the Steam app on your phone. You need the Steam account that owns the game.", fontSize = 15.sp, color = Dim)
             if (steam.running) {
                 if (steam.step.isNotEmpty()) Text(steam.step, fontSize = 15.sp)
                 steam.qrUrl?.let { QrCode(it, Modifier.width(200.dp).height(200.dp)) }
@@ -103,8 +105,8 @@ fun ColumnScope.DownloadStep(focus: FocusRequester) {
         }
         else -> {
             Text(
-                "Signed in to Steam as ${steam.shownName}. The game$size goes to Internal storage/${GameDownload.DOWNLOAD_DIR.name}. " +
-                    "Free: ${"%.1f".format(GameDownload.freeBytes(GameDownload.DOWNLOAD_DIR) / 1_073_741_824.0)} GB.",
+                "Signed in to Steam as ${steam.shownName}. The game$size goes to Internal storage/${gd.downloadDir.name}. " +
+                    "Free: ${"%.1f".format(GameDownload.freeBytes(gd.downloadDir) / 1_073_741_824.0)} GB.",
                 fontSize = 15.sp, color = Dim,
             )
             IsatButton(

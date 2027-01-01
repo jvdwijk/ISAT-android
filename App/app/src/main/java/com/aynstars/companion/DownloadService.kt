@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -24,7 +25,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * Keeps the In Stars and Time download going when the app isn't in front (another app, screen off): a
+ * Keeps a game download going when the app isn't in front (another app, screen off): a
  * foreground service (type dataSync) with a progress notification and a Pause button, plus a
  * wake lock and a Wi-Fi lock (copied from Omori Dual Space). The download
  * itself stays in [GameDownload]; this only keeps the process alive and shows where it is.
@@ -35,41 +36,45 @@ class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var wake: PowerManager.WakeLock? = null
     private var wifi: WifiManager.WifiLock? = null
-    private var watching = false
+    /** The download being shown, and the job that follows it. */
+    private var watched: GameDownload? = null
+    private var watcher: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_PAUSE) GameDownload.pause()
+        if (intent?.action == ACTION_PAUSE) GameDownload.active.pause()
         // Debug builds: download tests over adb with no screen opened (see debugDownload).
         if (BuildConfig.DEBUG && intent?.action == ACTION_DEBUG) debugDownload(this, intent)
         // startForeground must follow every startForegroundService call, even the Pause one, and
         // its channel must exist (a start from outside the app skipped start(): crash, 0.2.2 test).
         ensureChannel(this)
-        startForeground(ID, build(GameDownload.state.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        if (!watching) {
-            watching = true
-            acquireLocks()
-            scope.launch {
+        val dl = GameDownload.active
+        startForeground(ID, build(dl), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        if (watched !== dl) {
+            if (watched == null) acquireLocks()
+            watched = dl
+            watcher?.cancel()
+            watcher = scope.launch {
                 // Whole percents and 0.1 MB/s steps, and at most one update a second within a phase:
                 // at ~12 MB/s the steps alone came faster than Android's 5 a second, and it dropped
                 // updates ("Package enqueue rate is 5.0. Shedding", fresh-install test 2026-12-23).
                 // A newer value cancels a waiting one (collectLatest), so the latest is shown.
                 var lastPost = 0L
                 var lastPhase: GameDownload.Phase? = null
-                GameDownload.state.map { Triple(it.phase, it.percent.toInt(), it.speed / 100_000) to it.message }
+                dl.state.map { Triple(it.phase, it.percent.toInt(), it.speed / 100_000) to it.message }
                     .distinctUntilChanged().collectLatest {
-                        var s = GameDownload.state.value
-                        if (!s.running) { finish(); return@collectLatest }
+                        var s = dl.state.value
+                        if (!s.running) { finish(dl); return@collectLatest }
                         val wait = NOTIFY_EVERY_MS - (SystemClock.elapsedRealtime() - lastPost)
                         if (s.phase == lastPhase && wait > 0) {
                             delay(wait)
-                            s = GameDownload.state.value
-                            if (!s.running) { finish(); return@collectLatest }
+                            s = dl.state.value
+                            if (!s.running) { finish(dl); return@collectLatest }
                         }
                         lastPost = SystemClock.elapsedRealtime()
                         lastPhase = s.phase
-                        getSystemService(NotificationManager::class.java).notify(ID, build(s))
+                        getSystemService(NotificationManager::class.java).notify(ID, build(dl))
                     }
             }
         }
@@ -77,10 +82,9 @@ class DownloadService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun finish() {
-        val last = GameDownload.state.value
+    private fun finish(dl: GameDownload) {
         stopForeground(STOP_FOREGROUND_REMOVE)
-        endNote(last)?.let { getSystemService(NotificationManager::class.java).notify(ID_END, it) }
+        endNote(dl)?.let { getSystemService(NotificationManager::class.java).notify(ID_END, it) }
         stopSelf()
     }
 
@@ -104,10 +108,11 @@ class DownloadService : Service() {
         PendingIntent.FLAG_IMMUTABLE,
     )
 
-    private fun build(s: GameDownload.State): Notification {
+    private fun build(dl: GameDownload): Notification {
+        val s = dl.state.value
         val b = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("In Stars and Time")
+            .setContentTitle(dl.game.title)
             .setContentIntent(openApp())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -126,7 +131,8 @@ class DownloadService : Service() {
         return b.build()
     }
 
-    private fun endNote(s: GameDownload.State): Notification? {
+    private fun endNote(dl: GameDownload): Notification? {
+        val s = dl.state.value
         val text = when (s.phase) {
             GameDownload.Phase.Installed -> "Installed"
             GameDownload.Phase.Paused -> "Paused at ${s.percent.toInt()} %"
@@ -135,7 +141,7 @@ class DownloadService : Service() {
         }
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("In Stars and Time")
+            .setContentTitle(dl.game.title)
             .setContentText(text)
             .setContentIntent(openApp())
             .setAutoCancel(true)

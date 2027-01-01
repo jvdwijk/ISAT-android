@@ -50,6 +50,7 @@ function setup() {
     let running = false;
     set(ctx, {
         Scene_Map,
+        $dataActors: [],
         SceneManager: { _scene: new Scene_Map() },
         DataManager: { isWeapon: (it) => !!it && it.t === "w" },
         $dataSystem: { equipTypes: ["", "\\C[1]Hand", "Head", "Charm"], terms: { params: ["Max HP", "MP", "Attack", "Defense", "", "", "\\C[2]Agility", "Luck"] } },
@@ -112,7 +113,13 @@ test("menu portraits: the path the game's own menu would load, asked once per st
     ctx.ImageManager.loadMenusFaces3 = () => { throw new Error("boom"); };
     assert.equal(ctx.asat.menuArt(2), "");
     assert.equal(ctx.ImageManager.loadBitmap, loadBitmap);
-    delete ctx.ImageManager.loadMenusFaces3;
+});
+
+test("menu portraits in the prologue: the actor's own note, nothing without one", () => {
+    const { ctx } = setup();
+    set(ctx, { $dataActors: [null, { note: "<Other: x>\n<Menu Bust: Ana_1>\n" }, { note: "" }] });
+    assert.equal(ctx.asat.menuArt(1), "img/SumRndmDde/menu/Ana_1");
+    assert.equal(ctx.asat.menuArt(2), "");
     assert.equal(ctx.asat.menuArt(3), "");
 });
 

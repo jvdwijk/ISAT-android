@@ -14,7 +14,9 @@ import java.util.Locale
  */
 object SaveBackup {
     const val KEEP_AUTO = 10
-    internal var root = File("/storage/emulated/0/InStarsAndTime/save-backups") // unit tests use their own
+    internal var testRoot: File? = null // unit tests use their own
+    /** Each game's backups sit next to that game. */
+    internal fun rootOf(game: Game) = testRoot ?: game.backups
     private const val PART = ".part"
     private const val FORMAT = "yyyy-MM-dd_HH-mm-ss"
     private val NAME = Regex("""(auto_|before-restore_|before-cloud_|)(\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d)""")
@@ -40,7 +42,7 @@ object SaveBackup {
     private fun slots(dir: File) = files(dir).count { SLOT.matches(it.name) }
 
     /** Every backup, safety copies too, newest first. */
-    fun all(): List<Backup> = (root.listFiles() ?: emptyArray()).mapNotNull { d ->
+    fun all(game: Game = Game.current): List<Backup> = (rootOf(game).listFiles() ?: emptyArray()).mapNotNull { d ->
         val m = NAME.matchEntire(d.name) ?: return@mapNotNull null
         if (!d.isDirectory || files(d).isEmpty()) return@mapNotNull null
         Backup(d, Kind.values().first { it.prefix == m.groupValues[1] }, m.groupValues[2], slots(d))
@@ -89,8 +91,11 @@ object SaveBackup {
         return null
     }
 
-    /** A safety copy of [saveDir] (before Steam Cloud saves replace files). Null when done. */
-    fun safetyCopy(saveDir: File, prefix: String): String? = snapshot(files(saveDir), prefix)
+    /**
+     * A safety copy of [saveDir] (before Steam Cloud saves replace files). Null when done. Always
+     * [game]'s: a sync can still run while the launcher already shows the other game.
+     */
+    fun safetyCopy(saveDir: File, prefix: String, game: Game): String? = snapshot(files(saveDir), prefix, game)
 
     /** Only the saves count: nwcompat.json changes by itself. */
     private fun same(a: List<File>, b: List<File>): Boolean {
@@ -104,7 +109,8 @@ object SaveBackup {
     private fun prune() = all().filter { it.kind == Kind.AUTO }.drop(KEEP_AUTO).forEach { it.dir.deleteRecursively() }
 
     /** Copies under a temporary name first, so a half-made backup never shows up as one. */
-    private fun snapshot(src: List<File>, prefix: String): String? {
+    private fun snapshot(src: List<File>, prefix: String, game: Game = Game.current): String? {
+        val root = rootOf(game)
         var t = System.currentTimeMillis()
         fun target() = File(root, prefix + SimpleDateFormat(FORMAT, Locale.US).format(Date(t)))
         while (target().exists()) t += 1000

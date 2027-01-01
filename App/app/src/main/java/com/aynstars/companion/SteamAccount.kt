@@ -57,7 +57,7 @@ internal fun steamConfig(): SteamConfiguration = SteamConfiguration.create { it.
  * new ones, then reads back to confirm. Ids that aren't in Steam's list are never sent.
  */
 object SteamAccount {
-    private const val APP_ID = 1677310L // In Stars and Time
+    private val APP_ID = Game.ISAT.appId.toLong() // achievements and cloud saves: only that game has them
     private const val KEY_ALIAS = "asat_steam_login"
     /** Our own login id, so this session can't replace GameNative's Steam on the same device. */
     private const val LOGIN_ID = 0x41534154 // "ASAT" (Omori Dual Space uses "OMDS")
@@ -85,8 +85,18 @@ object SteamAccount {
         val shownName get() = nickname?.takeIf { it.isNotBlank() } ?: account
     }
 
-    /** One session's work: achievements to send, and (with [saveDir]) a save sync. */
-    private data class Job(val ids: List<String>, val saveDir: java.io.File? = null, val full: Boolean = false)
+    /**
+     * One session's work: achievements to send, and (with [saveDir]) a save sync. [extras] false =
+     * only sign in (the prologue has no achievements or cloud saves on Steam).
+     */
+    private data class Job(val ids: List<String>, val saveDir: java.io.File? = null, val full: Boolean = false, val extras: Boolean = true)
+
+    /**
+     * The save folder Steam Cloud may touch: In Stars and Time's only. The prologue's saves have
+     * the same file names, so in this sync they would replace the player's other saves.
+     */
+    internal fun cloudDir(gameDir: String?): java.io.File? =
+        gameDir?.takeIf { Game.at(it) == Game.ISAT }?.let { java.io.File(it, "save") }
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
@@ -111,7 +121,7 @@ object SteamAccount {
 
     /** QR sign-in, then a sync of [ids] (and of the saves in [gameDir]). */
     fun signIn(ids: List<String>, gameDir: String? = null) =
-        launch(qr = true, Job(ids, gameDir?.let { java.io.File(it, "save") }, full = true))
+        launch(qr = true, Job(ids, cloudDir(gameDir), full = true, extras = Game.current.steamExtras))
 
     /** Silent sign-in with the saved login, then send what's missing. */
     fun sync(ids: List<String>) { if (signedIn) launch(qr = false, Job(ids)) }
@@ -122,8 +132,8 @@ object SteamAccount {
      */
     fun syncSaves(gameDir: String, full: Boolean) {
         if (!signedIn || !_state.value.cloudOn) return
-        val dir = java.io.File(gameDir, "save")
         Thread({
+            val dir = cloudDir(gameDir) ?: return@Thread
             val p = prefs ?: return@Thread
             if (!full && !SaveCloud.localChanged(dir, p)) return@Thread
             launch(qr = false, Job(AchievementList.localAchievements(gameDir), dir, full))
@@ -137,7 +147,7 @@ object SteamAccount {
      */
     internal fun debugSessionCheck(gameDir: String) {
         if (!BuildConfig.DEBUG || !signedIn) return
-        launch(qr = false, Job(AchievementList.localAchievements(gameDir), java.io.File(gameDir, "save").takeIf { _state.value.cloudOn }, full = false))
+        launch(qr = false, Job(AchievementList.localAchievements(gameDir), cloudDir(gameDir)?.takeIf { _state.value.cloudOn }, full = false))
     }
 
     fun setCloudOn(on: Boolean) {
@@ -208,11 +218,23 @@ object SteamAccount {
 
     // ---- one Steam session ----
 
+    /**
+     * Debug builds: no Steam session of any kind (sync, sign-in, playing, download, update check)
+     * for as long as this process lives. `--ez steamOffline true` on MainActivity. Never stored.
+     */
+    @Volatile internal var debugOffline = false
+    internal fun blocked(what: String): Boolean {
+        if (!BuildConfig.DEBUG || !debugOffline) return false
+        android.util.Log.i("ASAT-steam", "offline test: $what blocked")
+        return true
+    }
+
     @Synchronized
     private fun launch(qr: Boolean, job: Job) {
+        if (blocked(if (qr) "sign-in" else "sync")) return
         // A sync asked for while one runs (a new unlock mid-sync) runs right after it.
         if (_state.value.running) {
-            if (!qr) pending = pending?.let { p -> Job(job.ids, job.saveDir ?: p.saveDir, job.full || p.full) } ?: job
+            if (!qr) pending = pending?.let { p -> Job(job.ids, job.saveDir ?: p.saveDir, job.full || p.full, job.extras || p.extras) } ?: job
             return
         }
         stop = false
@@ -376,6 +398,7 @@ object SteamAccount {
                 val steamId = cb.clientSteamID ?: user.steamID
                 if (steamId == null) { finish(error = "Signed in, but Steam sent no account id."); return@subscribe }
                 steamId64 = steamId.convertToUInt64()
+                if (!job.extras) { finish(note = "Signed in."); return@subscribe } // the prologue: nothing to sync
                 if (cloudDir == null) {
                     update { it.copy(step = "Checking In Stars and Time's achievements…") }
                     requestStats()

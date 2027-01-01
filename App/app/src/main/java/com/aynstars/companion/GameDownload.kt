@@ -39,14 +39,14 @@ import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * In-app download and update of In Stars and Time from Steam (PLAN, in-app game download).
+ * In-app download and update of a [Game] from Steam (PLAN, in-app game download).
  * Ported from Omori Dual Space's GameDownload.kt, with its own Steam session (login id "ASDL", so
  * it never kicks the achievement / cloud ("ASAT") or presence ("ASAP") sessions).
  *
  * - What: the game's Windows depot, picked from Steam's app info each session (the one with a
  *   public manifest and windows in its os list). The whole depot: www/ plus the NW.js runtime we
  *   don't use, kept so resume and update stay plain.
- * - Where: [DOWNLOAD_DIR] in shared storage, so www/ lands at GameSetup.COPY_TARGET, where the app
+ * - Where: [downloadDir] in shared storage, so www/ lands at [Game.copyTarget], where the app
  *   already looks, and saves in www/save survive an uninstall. Needs All files access.
  * - Pause = close the downloader; resume = run it again: it checks files already on disk and
  *   fetches only missing or changed chunks. That's also how a copied game is checked and updated:
@@ -57,22 +57,14 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   mix of two versions, so the ready screen offers RESUME instead of PLAY.
  * - Update check: [checkLatest] reads the public manifest gid from an anonymous session (Steam
  *   gives app info without an account; found in Omori Dual Space), compared with the install file.
- * - No key step: ISAT's files aren't encrypted.
+ * - No key step: neither game's files are encrypted.
+ * - One instance per game ([of]), one run at a time: the login id and the downloader's config
+ *   store are shared.
  */
-object GameDownload {
-    private const val TAG = "ASAT-download"
-    const val APP_ID = 1677310
-    /** Holds www/ (GameSetup.COPY_TARGET), the depot's root. */
-    val DOWNLOAD_DIR = File(GameSetup.COPY_TARGET).parentFile!!
-    private const val INSTALL_FILE = "asat-install.json"
-    /** In the folder from a run's first write until its file check passes. */
-    internal const val UNFINISHED_FILE = "asat-unfinished"
-    private const val LOGIN_ID = 0x4153444C // "ASDL"
-    private val RETRY_LATER = setOf(EResult.ServiceUnavailable, EResult.TryAnotherCM, EResult.Busy, EResult.Timeout)
-    /** Before Steam's app info has been read: the game's size on disk as last seen (~215 MB of www + NW.js). */
-    private const val GUESS_BYTES = 400_000_000L
-    /** No sign of life from the downloader for this long = it hangs (or the Wi-Fi is gone). */
-    private const val STALL_MS = 3 * 60_000L
+class GameDownload private constructor(val game: Game) {
+    private val appId = game.appId
+    /** Holds www/ ([Game.copyTarget]), the depot's root. */
+    val downloadDir: File = game.dir
 
     /** Notices when nothing has called [alive] for [limitMs]. */
     internal class StallWatch(private val limitMs: Long, private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
@@ -107,22 +99,14 @@ object GameDownload {
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
-    private lateinit var app: Context
     @Volatile private var pauseRequested = false
     /** Counts start() calls: a watcher of an older run (Pause, then Resume quickly) leaves the new one alone. */
     @Volatile private var generation = 0
-    /** The last run's thread: the next run waits for it, so two never write the same files. */
-    private var runner: Thread? = null
     @Volatile private var depotId = 0
     @Volatile private var latestAt = 0L
 
-    fun init(context: Context) {
-        if (::app.isInitialized) return
-        app = context.applicationContext
-    }
-
     /** Reads [dir]'s install record (no Steam). Call when the folder is chosen or the app opens. */
-    fun scan(dir: File = DOWNLOAD_DIR) {
+    fun scan(dir: File = downloadDir) {
         if (_state.value.running) return
         val gid = readInstalledGid(dir)
         val unfinished = gid == 0L && File(dir, UNFINISHED_FILE).isFile
@@ -139,28 +123,17 @@ object GameDownload {
     }
 
     /** True when [dir] holds a game this app downloaded (or checked) and the file check passed. */
-    fun installed(dir: File = DOWNLOAD_DIR) = readInstalledGid(dir) != 0L
-
-    private fun readInstalledGid(dir: File): Long = runCatching {
-        JSONObject(File(dir, INSTALL_FILE).readText()).getString("gid").toLong()
-    }.getOrDefault(0L)
-
-    /** Debug builds only (tests over adb): pretend the account has no licenses / the disk is full. */
-    @Volatile var debugNoLicenses = false
-    @Volatile var debugFreeBytes = -1L
-
-    fun freeBytes(dir: File): Long = if (BuildConfig.DEBUG && debugFreeBytes >= 0) debugFreeBytes else runCatching {
-        var d: File? = dir
-        while (d != null && !d.exists()) d = d.parentFile
-        StatFs((d ?: dir).path).availableBytes
-    }.getOrDefault(Long.MAX_VALUE)
+    fun installed(dir: File = downloadDir) = readInstalledGid(dir) != 0L
 
     /** Start (or resume, check, or update) the download into [dir]. Returns a message when it can't start. */
-    @Synchronized
-    fun start(dir: File = DOWNLOAD_DIR): String? {
+    fun start(dir: File = downloadDir): String? = synchronized(Companion) {
+        byGame.values.firstOrNull { it !== this && it._state.value.running }?.let {
+            return "${it.game.title} is downloading. Pause it or let it finish first."
+        }
         if (_state.value.running) return if (_state.value.dir == dir.path) null else "A download is already running."
+        if (SteamAccount.blocked("download")) return "Offline test: no Steam."
         val login = SteamAccount.login() ?: return "Sign in with Steam first."
-        val known = _state.value.installBytes.takeIf { it > 0 } ?: GUESS_BYTES
+        val known = _state.value.installBytes.takeIf { it > 0 } ?: game.guessBytes
         val have = if (dir.isDirectory) dir.walkTopDown().onEnter { it.name != "mods" && it.name != "save" }.filter { it.isFile }.sumOf { it.length() } else 0L
         val need = (known - have).coerceAtLeast(0L) * 21 / 20
         if (freeBytes(dir) < need) return "Not enough free space: ${need / 1_048_576} MB needed."
@@ -168,6 +141,7 @@ object GameDownload {
         val gen = ++generation
         val updating = File(dir, "www/index.html").isFile
         _state.update { it.copy(phase = Phase.Waiting, dir = dir.path, speed = 0L, updating = updating, message = "Connecting to Steam…") }
+        active = this
         val before = runner
         runner = Thread({
             before?.join(30_000L)
@@ -191,11 +165,6 @@ object GameDownload {
         if (gen != generation) return
         _state.update { it.copy(phase = phase, message = message, percent = percent ?: it.percent, speed = 0L) }
     }
-
-    /** JavaSteam cancels every open request when the connection drops: say that, not "CancellationException". */
-    internal fun failText(e: Throwable): String =
-        if (generateSequence(e) { it.cause }.take(8).any { it is CancellationException }) "Lost the connection to Steam. Check the Wi-Fi and try again."
-        else "Download failed: ${e.message ?: e.javaClass.simpleName}"
 
     // ---- one Steam session: sign in, licenses, app info, download ----
 
@@ -280,13 +249,13 @@ object GameDownload {
     private fun work(dir: File, client: SteamClient, licensesIn: List<License>, gen: Int) {
         val licenses = if (BuildConfig.DEBUG && debugNoLicenses) emptyList() else licensesIn
         appInfo(client)
-        val depot = depotId.takeIf { it != 0 } ?: run { set(gen, Phase.Failed, "Steam's app info named no Windows files for In Stars and Time."); return }
+        val depot = depotId.takeIf { it != 0 } ?: run { set(gen, Phase.Failed, "Steam's app info named no Windows files for ${game.title}."); return }
         // Without the game on the account the downloader quietly fetches nothing (Omori Dual
         // Space, 2026-12-22): check first and say so plainly.
-        _state.update { it.copy(message = "Checking that your account has In Stars and Time…") }
+        _state.update { it.copy(message = "Checking that your account has ${game.title}…") }
         if (!owns(client, licenses)) {
             Log.i(TAG, "account doesn't own the game (${licenses.size} licenses)")
-            set(gen, Phase.Failed, "This Steam account doesn't have In Stars and Time. Sign in with the account that owns it.")
+            set(gen, Phase.Failed, "This Steam account doesn't have ${game.title}. Sign in with the account that owns it.")
             return
         }
         if (pauseRequested) { set(gen, Phase.Paused); return }
@@ -339,7 +308,7 @@ object GameDownload {
             }
         })
         try {
-            dd.add(AppItem(APP_ID, installDirectory = dir.absolutePath, depot = listOf(depot)))
+            dd.add(AppItem(appId, installDirectory = dir.absolutePath, depot = listOf(depot)))
             dd.finishAdding()
             val completion = dd.getCompletion()
             while (true) {
@@ -384,6 +353,7 @@ object GameDownload {
      */
     fun checkLatest(everyMs: Long = 30 * 60_000L) {
         if (_state.value.running || System.currentTimeMillis() - latestAt < everyMs) return
+        if (SteamAccount.blocked("update check")) return
         latestAt = System.currentTimeMillis()
         val client = SteamClient(steamConfig())
         val manager = CallbackManager(client)
@@ -415,32 +385,13 @@ object GameDownload {
         val apps = client.getHandler(SteamApps::class.java)!!
         for (batch in licenses.map { PICSRequest(it.packageID, it.accessToken) }.chunked(400)) {
             val res = apps.picsGetProductInfo(emptyList(), batch).toFuture().get(60, TimeUnit.SECONDS)
-            if (res.results.any { cb -> cb.packages.values.any { p -> p.keyValues["appids"].children.any { it.asInteger() == APP_ID } } }) return true
+            if (res.results.any { cb -> cb.packages.values.any { p -> p.keyValues["appids"].children.any { it.asInteger() == appId } } }) return true
         }
         return false
     }
 
     /** One depot from the app info, with its public manifest. */
     internal data class Depot(val id: Int, val os: String, val lang: String, val gid: Long, val size: Long, val download: Long)
-
-    /** Every depot that has a public manifest (app info under "depots", or "appinfo/depots"). */
-    internal fun depotsFrom(root: KeyValue): List<Depot> {
-        var kv = root
-        if (kv["depots"] === KeyValue.INVALID && kv["appinfo"] !== KeyValue.INVALID) kv = kv["appinfo"]
-        return kv["depots"].children.mapNotNull { d ->
-            val id = d.name?.toIntOrNull() ?: return@mapNotNull null
-            val pub = d["manifests"]["public"]
-            val gid = (pub["gid"].value ?: pub.value)?.toLongOrNull() ?: return@mapNotNull null
-            Depot(id, d["config"]["oslist"].value.orEmpty(), d["config"]["language"].value.orEmpty(), gid,
-                pub["size"].value?.toLongOrNull() ?: 0L, pub["download"].value?.toLongOrNull() ?: 0L)
-        }
-    }
-
-    /** The depot with the Windows files: windows or no os list, English or no language; windows and no language first. */
-    internal fun pickDepot(depots: List<Depot>): Depot? =
-        depots.filter { (it.os.isEmpty() || it.os.contains("windows")) && (it.lang.isEmpty() || it.lang == "english") }
-            .sortedWith(compareBy({ !it.os.contains("windows") }, { it.lang.isNotEmpty() }))
-            .firstOrNull()
 
     /**
      * The game's app info: which depot holds the Windows files (a public manifest, windows or no
@@ -449,8 +400,8 @@ object GameDownload {
      */
     private fun appInfo(client: SteamClient): Boolean {
         val apps = client.getHandler(SteamApps::class.java)!!
-        val res = apps.picsGetProductInfo(listOf(PICSRequest(APP_ID)), emptyList()).toFuture().get(60, TimeUnit.SECONDS)
-        val info = res.results.flatMap { it.apps.values }.firstOrNull { it.id == APP_ID } ?: run { Log.w(TAG, "no app info"); return false }
+        val res = apps.picsGetProductInfo(listOf(PICSRequest(appId)), emptyList()).toFuture().get(60, TimeUnit.SECONDS)
+        val info = res.results.flatMap { it.apps.values }.firstOrNull { it.id == appId } ?: run { Log.w(TAG, "no app info"); return false }
         val depots = depotsFrom(info.keyValues)
         Log.i(TAG, "app info: change ${info.changeNumber}, depots " + depots.joinToString { "${it.id} os=${it.os.ifEmpty { "-" }} lang=${it.lang.ifEmpty { "-" }} gid=${it.gid} size=${it.size}" })
         val pick = pickDepot(depots) ?: run { Log.w(TAG, "no Windows depot with a public manifest"); return false }
@@ -460,20 +411,11 @@ object GameDownload {
         return true
     }
 
-    /**
-     * The saved manifest to check against: the one the downloader just installed ([gid]), else the
-     * newest. Not simply the newest: when Steam goes back to an older version whose manifest is
-     * still here, the downloader reuses that file and the newest is the wrong version's.
-     */
-    internal fun manifestFile(cfg: File, depot: Int, gid: Long?): File? =
-        File(cfg, "${depot}_$gid.manifest").takeIf { gid != null && it.isFile }
-            ?: cfg.listFiles { f -> f.name.startsWith("${depot}_") && f.name.endsWith(".manifest") }?.maxByOrNull { it.lastModified() }
-
     /** Every file of the depot's installed manifest: exists, right size, SHA-1 matches. Returns the gid. */
     private fun verify(dir: File, depot: Int, gen: Int): Long? {
         val cfg = File(dir, DepotDownloader.CONFIG_DIR)
         val mf = manifestFile(cfg, depot, runCatching { DepotConfigStore.getInstance().installedManifestIDs[depot] }.getOrNull())
-            ?: run { set(gen, Phase.Failed, "Steam sent no files for In Stars and Time. Try again in a minute."); return null }
+            ?: run { set(gen, Phase.Failed, "Steam sent no files for ${game.title}. Try again in a minute."); return null }
         val manifest = DepotManifest.loadFromFile(mf.path) ?: run { set(gen, Phase.Failed, "Couldn't read ${mf.name}."); return null }
         // Symlinks have no content to hash (and shared storage can't hold them): not checked.
         val files = manifest.files.filter { !it.flags.contains(EDepotFileFlag.Directory) && !it.flags.contains(EDepotFileFlag.Symlink) }
@@ -500,5 +442,80 @@ object GameDownload {
         File(dir, INSTALL_FILE).writeText(JSONObject()
             .put("gid", manifest.manifestGID.toString()).put("depot", depot).put("bytes", total).put("at", System.currentTimeMillis()).toString())
         return manifest.manifestGID
+    }
+
+    companion object {
+        private const val TAG = "ASAT-download"
+        private const val INSTALL_FILE = "asat-install.json"
+        /** In the folder from a run's first write until its file check passes. */
+        internal const val UNFINISHED_FILE = "asat-unfinished"
+        private const val LOGIN_ID = 0x4153444C // "ASDL"
+        private val RETRY_LATER = setOf(EResult.ServiceUnavailable, EResult.TryAnotherCM, EResult.Busy, EResult.Timeout)
+        /** No sign of life from the downloader for this long = it hangs (or the Wi-Fi is gone). */
+        private const val STALL_MS = 3 * 60_000L
+
+        private lateinit var app: Context
+        /** The last run's thread, of either game: the next run waits for it, so two never write at once. */
+        private var runner: Thread? = null
+
+        private val byGame = Game.values().associateWith { GameDownload(it) }
+        fun of(game: Game): GameDownload = byGame.getValue(game)
+        /** The picked game's. */
+        val current: GameDownload get() = of(Game.current)
+        /** The one that runs, or ran last (the notification's). */
+        @Volatile var active: GameDownload = of(Game.ISAT)
+            private set
+
+        fun init(context: Context) {
+            if (::app.isInitialized) return
+            app = context.applicationContext
+        }
+
+        private fun readInstalledGid(dir: File): Long = runCatching {
+            JSONObject(File(dir, INSTALL_FILE).readText()).getString("gid").toLong()
+        }.getOrDefault(0L)
+
+        /** Debug builds only (tests over adb): pretend the account has no licenses / the disk is full. */
+        @Volatile var debugNoLicenses = false
+        @Volatile var debugFreeBytes = -1L
+
+        fun freeBytes(dir: File): Long = if (BuildConfig.DEBUG && debugFreeBytes >= 0) debugFreeBytes else runCatching {
+            var d: File? = dir
+            while (d != null && !d.exists()) d = d.parentFile
+            StatFs((d ?: dir).path).availableBytes
+        }.getOrDefault(Long.MAX_VALUE)
+
+        /** JavaSteam cancels every open request when the connection drops: say that, not "CancellationException". */
+        internal fun failText(e: Throwable): String =
+            if (generateSequence(e) { it.cause }.take(8).any { it is CancellationException }) "Lost the connection to Steam. Check the Wi-Fi and try again."
+            else "Download failed: ${e.message ?: e.javaClass.simpleName}"
+
+        /** Every depot that has a public manifest (app info under "depots", or "appinfo/depots"). */
+        internal fun depotsFrom(root: KeyValue): List<Depot> {
+            var kv = root
+            if (kv["depots"] === KeyValue.INVALID && kv["appinfo"] !== KeyValue.INVALID) kv = kv["appinfo"]
+            return kv["depots"].children.mapNotNull { d ->
+                val id = d.name?.toIntOrNull() ?: return@mapNotNull null
+                val pub = d["manifests"]["public"]
+                val gid = (pub["gid"].value ?: pub.value)?.toLongOrNull() ?: return@mapNotNull null
+                Depot(id, d["config"]["oslist"].value.orEmpty(), d["config"]["language"].value.orEmpty(), gid,
+                    pub["size"].value?.toLongOrNull() ?: 0L, pub["download"].value?.toLongOrNull() ?: 0L)
+            }
+        }
+
+        /** The depot with the Windows files: windows or no os list, English or no language; windows and no language first. */
+        internal fun pickDepot(depots: List<Depot>): Depot? =
+            depots.filter { (it.os.isEmpty() || it.os.contains("windows")) && (it.lang.isEmpty() || it.lang == "english") }
+                .sortedWith(compareBy({ !it.os.contains("windows") }, { it.lang.isNotEmpty() }))
+                .firstOrNull()
+
+        /**
+         * The saved manifest to check against: the one the downloader just installed ([gid]), else the
+         * newest. Not simply the newest: when Steam goes back to an older version whose manifest is
+         * still here, the downloader reuses that file and the newest is the wrong version's.
+         */
+        internal fun manifestFile(cfg: File, depot: Int, gid: Long?): File? =
+            File(cfg, "${depot}_$gid.manifest").takeIf { gid != null && it.isFile }
+                ?: cfg.listFiles { f -> f.name.startsWith("${depot}_") && f.name.endsWith(".manifest") }?.maxByOrNull { it.lastModified() }
     }
 }

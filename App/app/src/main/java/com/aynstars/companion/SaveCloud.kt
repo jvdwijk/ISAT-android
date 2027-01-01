@@ -40,7 +40,7 @@ import java.util.zip.ZipInputStream
  * 1.8.0 (only the sending changed): the sync logic stays exactly as tested.
  */
 object SaveCloud {
-    private const val APP_ID = 1677310
+    private val APP_ID = Game.ISAT.appId // the only one with Steam Cloud
     private const val PREFIX = "%GameInstall%www/save/"
     private const val MACHINE = "Ayn Stars And Time"
     /** Our own file next to the saves (nwcompat's achievement store), not part of the game. */
@@ -182,7 +182,7 @@ object SaveCloud {
         }
 
         if (downloads.isNotEmpty() && local.isNotEmpty()) {
-            SaveBackup.safetyCopy(saveDir, "before-cloud_")?.let { throw IOException("Backup before download failed: $it") }
+            SaveBackup.safetyCopy(saveDir, "before-cloud_", Game.ISAT)?.let { throw IOException("Backup before download failed: $it") }
         }
         var got = 0
         for (name in downloads) {

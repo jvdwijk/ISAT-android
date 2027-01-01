@@ -3,6 +3,15 @@
 Each release on GitHub uses its section here as its notes (`tools/release.sh`). Write new
 changes under `## Unreleased`; rename it to `## [<version>] - <date>` when releasing.
 
+## Unreleased
+
+- The app now also plays the prologue, START AGAIN START AGAIN START AGAIN: a prologue. Pick the game
+  at the top of the start screen (L2/R2, a tap or a swipe). You need your own copy of each game.
+- Each game has its own folder, saves, backups and Steam download, so they never mix.
+- The prologue has no achievements or cloud saves on Steam: its saves stay on this device, with a
+  backup when you press PLAY.
+- START opens the menu in the prologue too. The prologue's title leaves out its link to the store.
+
 ## [0.3.1] - 2026-12-30
 
 - The app now also works on handhelds with one screen. While you walk, SELECT or the handle at the

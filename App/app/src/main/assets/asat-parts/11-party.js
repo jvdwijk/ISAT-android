@@ -21,7 +21,11 @@ asat.canChangeGear = () => SceneManager._scene instanceof Scene_Map && !$gameMap
 // by briefly catching loadBitmap, so the art always matches what the game itself would show.
 asat._artCache = {};
 asat.menuArt = (id) => {
-    if (!ImageManager.loadMenusFaces3) return "";
+    // The prologue's menu (SRD_AltMenuScreen_BustIcons) has one portrait per actor, from its notes.
+    if (!ImageManager.loadMenusFaces3) {
+        const note = /<Menu\s*Bust\s*:\s*(.*?)\s*>/i.exec(($dataActors[id] || {}).note || "");
+        return note ? "img/SumRndmDde/menu/" + note[1] : "";
+    }
     const key = id + ":" + $gameVariables.value(2);
     if (key in asat._artCache) return asat._artCache[key];
     let path = "";

@@ -7,6 +7,9 @@
 // Targets: "common" = any game, "instarsandtime" = nwcompat's id for ISAT (page title).
 
 const asat = (window.asat = window.asat || {});
+/** Which game runs: "isat" (In Stars and Time) or "prologue" (START AGAIN), see Game.kt. */
+asat.game = "isat";
+try { asat.game = asatNative.game() || "isat"; } catch (e) {}
 
 // 1. Thor controller → nwcompat's VirtualGamepad.
 //    Android WebView does not hand physical gamepads to the page, so the native side catches

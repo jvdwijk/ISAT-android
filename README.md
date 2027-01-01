@@ -6,6 +6,9 @@ Play **In Stars and Time** on an Android handheld, with a companion on the secon
 beside the game on a handheld with one screen. Built for the dual-screen **AYN Thor**, and also
 tested on the single-screen **AYN Portal 2**.
 
+It also plays the prologue, **START AGAIN START AGAIN START AGAIN: a prologue**, from the same app.
+You can have one of the games or both.
+
 The game runs inside the app on the top screen. The bottom screen (or the side panel) adds what the game doesn't
 show you: battles by touch, a map, your party, your pockets and the dialogue so far.
 
@@ -50,20 +53,27 @@ On a handheld with one screen the companion shares it with the game:
 
 It only ever shows what your save has already seen, so it won't spoil anything.
 
+### The prologue
+- Pick the game at the top of the start screen: tap it, swipe, or press L2 / R2.
+- Each game has its own folder, saves, backups and mods.
+- The prologue has no achievements or cloud saves on Steam, so its saves stay on the device. They
+  are backed up when you press PLAY.
+- Its link to the store page on the title is left out.
+
 ### Steam
 - Sign in by scanning a QR code with the Steam app on your phone; your password never
   touches this app. Signing in is optional.
-- Achievements are sent to your own Steam account, with an Achievements screen on the title.
-- Steam Cloud saves, shared with the game on your PC.
-- Steam shows you as playing In Stars and Time.
+- Achievements (In Stars and Time) are sent to your own Steam account, with an Achievements screen on the title.
+- Steam Cloud saves (In Stars and Time), shared with the game on your PC.
+- Steam shows you as playing the game you started.
 - Save backups on the device: made by themselves when you press PLAY and your saves changed (the
   newest 10 are kept), or by hand. Pick any of them to restore.
 
 ## Requirements
 - An Android handheld with Android 11 or newer. Tested on the AYN Thor (two screens) and the AYN
   Portal 2 (one screen); other devices are untested.
-- Your own copy of In Stars and Time on Steam. The app comes without the game: it downloads
-  the copy you own, or plays one you copy over yourself.
+- Your own copy of In Stars and Time, the prologue, or both on Steam. The app comes without the
+  games: it downloads the copy you own, or plays one you copy over yourself.
 - Root is optional. It's only needed to copy the game out of GameNative.
 
 ## Install
@@ -82,6 +92,10 @@ On first start, give the app **All files access**, then bring the game:
 - **From GameNative (root):** if you installed the game in GameNative, tap LOOK IN GAMENATIVE
   on the setup screen and the app can copy it across for you. Root is only asked for then.
 
+For the prologue, pick it at the top first and do the same. Its folder is
+`Internal storage/StartAgain`, and its Steam folder is
+`START AGAIN START AGAIN START AGAIN A PROLOGUE`.
+
 Then press **PLAY**.
 
 ## Controls
@@ -93,7 +107,7 @@ Then press **PLAY**.
 | START | Open and close the menu |
 | R2 | Fast forward on / off (set the speed in OPTIONS → Companion) |
 | SELECT | Dialogue backlog on the bottom screen. With one screen: open or close the side panel |
-| D-pad and the other buttons | As in In Stars and Time with a controller |
+| D-pad and the other buttons | As in the game itself with a controller |
 | Touch, top screen | Menus, the title, saves, answers, foes (OPTIONS → Companion → Touch) |
 | Touch, bottom screen | The companion: battle commands, tabs, gear, items |
 

@@ -58,6 +58,15 @@ nwcompat.patches.push({ stage: "onload", target: "common", name: "asat-touch", p
 nwcompat runs the patches once the target script has loaded. A patch usually wraps a game
 method: it keeps the original and calls it.
 
+### Two games
+
+`Game.kt` lists the games the app plays: In Stars and Time and its prologue, START AGAIN. Both are
+RPG Maker MV, so they share the WebView, the patches and the companion. `Game` holds what differs:
+Steam app id, folder, backups, and whether Steam has achievements and cloud saves. A game folder is
+recognised by the title in its `index.html`. The page reads `asat.game` (`"isat"` or `"prologue"`).
+nwcompat only knows In Stars and Time by name, so a patch for the prologue uses the target
+`common` inside `if (asat.game === "prologue")`.
+
 The game's files aren't encrypted, so there is no key step. No game files ship with the app:
 portraits, icons, fonts and window art for the bottom screen are read at runtime from the
 player's folder (`GameAssets.kt`).
@@ -102,8 +111,9 @@ All Kotlin is in `App/app/src/main/java/com/aynstars/companion/`.
 | File | Role |
 |---|---|
 | `MainActivity.kt`, `Launcher.kt`, `Ui.kt` | The launcher: PLAY, setup, the STEAM & SAVES and MODS pages, and the update button. |
+| `Game.kt` | The two games and what differs between them. |
 | `GameSetup.kt` | Find the game folder, or copy it out of GameNative with root. |
-| `GameDownload.kt`, `DownloadService.kt`, `GameDownloadUi.kt` | Download, check and update the game from Steam (JavaSteam's depot downloader, its own login id) into `Internal storage/InStarsAndTime`. A foreground service keeps it going with the screen off. `asat-install.json` in that folder records the checked manifest; an anonymous session reads Steam's newest one for the update check. |
+| `GameDownload.kt`, `DownloadService.kt`, `GameDownloadUi.kt` | Download, check and update the game from Steam (JavaSteam's depot downloader, its own login id) into the game's own folder (one `GameDownload` per game, one download at a time). A foreground service keeps it going with the screen off. `asat-install.json` in that folder records the checked manifest; an anonymous session reads Steam's newest one for the update check. |
 | `AsatApp.kt` | Caps Kotlin's IO threads at 8 before anything else runs: the downloader's unpack buffers are 8 MB per thread. |
 | `GameActivity.kt` | The game on the top screen. Owns the bottom screen while it runs. |
 | `GameWebView.kt`, `NwCompatBridge.kt`, `AsatBridge.kt` | The WebView and its bridges. |
@@ -145,7 +155,7 @@ the fog-of-war map and markers, the battle timeline, command rows and taps, the 
 look-ahead, story scenes, the POCKET lists and using an item from them, the PARTY card and changing gear, the 250 ms state push to the app, the mod loader, and touch (taps, swipes and back in menus, battle targets, OPTIONS, the save list and the pause menu; `test/touchworld.js` is the stand-in for RPG Maker's windows and TouchInput). Tests use made-up data only, never the game's
 (no spoilers).
 
-**Kotlin:** `./gradlew testDebugUnitTest` in `App/` (JUnit 4, local JVM, no device). `AsatBridgeTest` feeds `AsatBridge` the JSON shapes the page sends and checks the app state (defaults, clamps, broken JSON ignored); `LogicTest` covers `Updater.newer`, the Steam depot choice (`GameDownload.depotsFrom` / `pickDepot`), mod zip paths and names, the hand-written protobuf in `SaveCloud`, and `GameSetup.isGameDir`. Not in CI yet: the build needs the Android SDK and the nwcompat bundle.
+**Kotlin:** `./gradlew testDebugUnitTest` in `App/` (JUnit 4, local JVM, no device). `AsatBridgeTest` feeds `AsatBridge` the JSON shapes the page sends and checks the app state (defaults, clamps, broken JSON ignored); `LogicTest` covers `Updater.newer`, the Steam depot choice (`GameDownload.depotsFrom` / `pickDepot`), mod zip paths and names, the hand-written protobuf in `SaveCloud`, `GameSetup.isGameDir`, and that the two games share no folder; `OfflineSwitchTest` checks that nothing opens a Steam session with the offline switch on. Not in CI yet: the build needs the Android SDK and the nwcompat bundle.
 
 The speed, scale, sidebars, keep-frame and 60fps patches, and everything that needs the WebView, Steam or the screens, are still checked by hand:
 
@@ -155,4 +165,7 @@ The speed, scale, sidebars, keep-frame and 60fps patches, and everything that ne
   Chrome DevTools (`adb forward` to the WebView's socket). A save can be loaded in memory
   only, so a test never writes to the player's saves.
 - The JavaScript console goes to logcat with the tag `ASAT-js`.
+- Debug builds can run without Steam: `adb shell am start -n com.aynstars.companion/.MainActivity
+  --ez steamOffline true`. It lasts as long as the process and is never stored; the tag
+  `ASAT-steam` shows "offline test: on" and what it blocked.
 - Release builds have debugging off, so checks there go by screenshot.

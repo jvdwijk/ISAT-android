@@ -22,6 +22,7 @@ nwcompat.patches.push({
     name: "asat-achievements",
     patch: () => {
         if (!window.asatNative || typeof Window_TitleCommand === "undefined") return;
+        if (asat.game !== "isat") return; // the prologue has none on Steam
         const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
         const ICON = 64;
 

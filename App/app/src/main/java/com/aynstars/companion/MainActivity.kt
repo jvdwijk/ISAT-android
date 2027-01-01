@@ -43,6 +43,7 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     /** What the bottom screen says while the launcher is open. */
     private val hint = MutableStateFlow("")
+    private val shownGame = MutableStateFlow(Game.ISAT)
     private var bottom: LauncherPresentation? = null
     private var leaving = false
 
@@ -54,6 +55,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // First of all: nothing below may reach Steam in an offline test.
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("steamOffline", false)) {
+            SteamAccount.debugOffline = true
+            android.util.Log.i("ASAT-steam", "offline test: on")
+        }
         // The installer's answer while its own dialog was on top: a fresh copy of this activity
         // got it. Pass it on and close, so the launcher underneath (same Updater.state) shows it.
         if (intent.action == Updater.ACTION_STATUS) {
@@ -69,17 +75,23 @@ class MainActivity : ComponentActivity() {
             launchGame()
             return
         }
-        Prefs(this).gameDir?.let { GameAssets.init(it) }
+        val prefs = Prefs(this)
+        shownGame.value = prefs.game
+        prefs.gameDir?.let { GameAssets.init(it) }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Ink) {
-                    SetupScreen(
+                    val game by shownGame.collectAsState()
+                    // Another game = the whole launcher anew, on that game's files.
+                    androidx.compose.runtime.key(game) { SetupScreen(
+                        game = game,
+                        onGame = { if (!leaving) { prefs.game = it; shownGame.value = it } },
                         onGrantStorage = {
                             startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
                         },
                         onPlay = ::play,
                         setHint = { hint.value = it },
-                    )
+                    ) }
                 }
             }
         }
@@ -100,7 +112,7 @@ class MainActivity : ComponentActivity() {
         val dm = getSystemService(DisplayManager::class.java)
         val mine = display?.displayId
         val target = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).firstOrNull { it.displayId != mine } ?: return
-        bottom = runCatching { LauncherPresentation(this, target, hint).also { it.show() } }.getOrNull()
+        bottom = runCatching { LauncherPresentation(this, target, hint, shownGame).also { it.show() } }.getOrNull()
     }
 
     override fun onStop() {
@@ -133,7 +145,7 @@ class MainActivity : ComponentActivity() {
  * Debug-only download tests over adb, never on the player's own folder:
  * `am start --activity-single-top -n com.aynstars.companion/.MainActivity --es dlTest <folder>`,
  * `--ez dlPause true`, `--ez dlLatest true` (anonymous update check), `--el dlFreeBytes <n>`,
- * `--ez dlNoLicenses true`. Logs tag ASAT-download every 5 s. The same extras also work without
+ * `--ez dlNoLicenses true`, `--es dlGame prologue` (default: In Stars and Time). Logs tag ASAT-download every 5 s. The same extras also work without
  * opening any screen (another app stays in front), as root:
  * `su -c am start-foreground-service -a com.aynstars.companion.DEBUG_DOWNLOAD --es dlTest <folder> -n com.aynstars.companion/.DownloadService`.
  */
@@ -142,7 +154,8 @@ internal fun debugDownload(ctx: android.content.Context, i: Intent) {
     SteamAccount.init(ctx)
     if (i.hasExtra("dlNoLicenses")) GameDownload.debugNoLicenses = i.getBooleanExtra("dlNoLicenses", false)
     if (i.hasExtra("dlFreeBytes")) GameDownload.debugFreeBytes = i.getLongExtra("dlFreeBytes", -1L)
-    if (i.getBooleanExtra("dlPause", false)) { GameDownload.pause(); return }
+    if (i.getBooleanExtra("dlPause", false)) { GameDownload.active.pause(); return }
+    val gd = GameDownload.of(Game.byId(i.getStringExtra("dlGame")))
     if (i.getBooleanExtra("steamTest", false)) {
         val dir = Prefs(ctx).gameDir ?: return
         SteamAccount.debugSessionCheck(dir)
@@ -156,24 +169,24 @@ internal fun debugDownload(ctx: android.content.Context, i: Intent) {
     }
     if (i.getBooleanExtra("dlLatest", false)) {
         Thread({
-            GameDownload.checkLatest(everyMs = 0L)
-            val s = GameDownload.state.value
+            gd.checkLatest(everyMs = 0L)
+            val s = gd.state.value
             android.util.Log.i("ASAT-download", "latest: gid ${s.latestGid}, ${s.installBytes} B on disk, ${s.downloadBytes} B download")
         }, "dl-latest").apply { isDaemon = true }.start()
         return
     }
     val path = i.getStringExtra("dlTest") ?: return
-    if (java.io.File(path).canonicalPath == GameDownload.DOWNLOAD_DIR.canonicalPath) {
+    if (Game.values().any { java.io.File(path).canonicalPath == it.dir.canonicalPath }) {
         android.util.Log.w("ASAT-download", "dlTest is for test folders only, not $path")
         return
     }
     val dir = java.io.File(path)
-    GameDownload.scan(dir)
-    val err = GameDownload.start(dir)
+    gd.scan(dir)
+    val err = gd.start(dir)
     android.util.Log.i("ASAT-download", "debug start in $path: ${err ?: "started"}")
     Thread({
         while (true) {
-            val st = GameDownload.state.value
+            val st = gd.state.value
             android.util.Log.i("ASAT-download", "state ${st.phase} ${"%.1f".format(st.percent)}% ${st.speed / 1_048_576} MB/s ${st.message ?: ""}")
             if (!st.running) break
             Thread.sleep(5000)
@@ -190,18 +203,19 @@ private enum class GameNativeCheck { NOT_ASKED, CHECKING, NO_ROOT, NOT_FOUND, FO
  *  1. Storage access (a system switch, no root).
  *  2. The game's www: found in shared storage; if not, download from Steam, or LOOK IN
  *     GAMENATIVE → "Copy from GameNative", or copy it from a PC.
+ * Tabs at the top pick the game (GameTabs); a game that isn't there shows its own step 2.
  * Root is only asked for when the player taps LOOK IN GAMENATIVE, never by itself.
  * Once both are fine: the ready screen (Launcher.kt).
  */
 @Composable
-private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint: (String) -> Unit) {
+private fun SetupScreen(game: Game, onGame: (Game) -> Unit, onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint: (String) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { Prefs(context) }
     val scope = rememberCoroutineScope()
     remember { SteamAccount.init(context) }
 
     var storageOk by remember { mutableStateOf(Environment.isExternalStorageManager()) }
-    var gameDir by remember { mutableStateOf(prefs.gameDir ?: GameSetup.COPY_TARGET) }
+    var gameDir by remember { mutableStateOf(prefs.dirOf(game) ?: game.copyTarget) }
     var refresh by remember { mutableIntStateOf(0) }
     var searching by remember { mutableStateOf(false) }
     // GameNative needs root; asked only when the player taps LOOK IN GAMENATIVE, so a fresh
@@ -219,18 +233,18 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
         }
     }
 
-    val dirOk = remember(gameDir, storageOk, refresh) { storageOk && GameSetup.isGameDir(gameDir) }
+    val dirOk = remember(gameDir, storageOk, refresh) { storageOk && GameSetup.isGameDir(gameDir, game) }
     LaunchedEffect(dirOk, gameDir) { if (dirOk) prefs.gameDir = gameDir }
 
-    // The Steam download (GameDownload): into Internal storage/InStarsAndTime, so www/ lands
+    // The Steam download (GameDownload): into Internal storage/<Game.folder>, so www/ lands
     // where the app looks first and saves (www/save) survive an uninstall.
-    remember { GameDownload.init(context); GameDownload.scan(); true }
-    val dl by GameDownload.state.collectAsState()
+    val gd = remember { GameDownload.init(context); GameDownload.of(game).also { it.scan() } }
+    val dl by gd.state.collectAsState()
     val downloadFocus = remember { FocusRequester() }
     // Downloaded and checked: play from it.
     LaunchedEffect(dl.phase) {
-        if (dl.phase == GameDownload.Phase.Installed && dl.dir == GameDownload.DOWNLOAD_DIR.path && !dirOk) {
-            gameDir = GameSetup.COPY_TARGET
+        if (dl.phase == GameDownload.Phase.Installed && dl.dir == gd.downloadDir.path && !dirOk) {
+            gameDir = game.copyTarget
             prefs.gameDir = gameDir
             refresh++
         }
@@ -239,7 +253,7 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
     LaunchedEffect(storageOk, dirOk, refresh) {
         if (!storageOk || dirOk) return@LaunchedEffect
         searching = true
-        val found = withContext(Dispatchers.IO) { GameSetup.findGameDir() }
+        val found = withContext(Dispatchers.IO) { GameSetup.findGameDir(game) }
         searching = false
         if (found != null) {
             gameDir = found
@@ -248,9 +262,10 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
     }
 
     // Each visit once the game is there: saves both ways with Steam Cloud (also sends
-    // achievements), or achievements only. PLAY waits for a running save sync.
+    // achievements), or achievements only. PLAY waits for a running save sync. The prologue has
+    // neither on Steam.
     LaunchedEffect(dirOk, gameDir) {
-        if (!dirOk) return@LaunchedEffect
+        if (!dirOk || !game.steamExtras) return@LaunchedEffect
         val local = withContext(Dispatchers.IO) { AchievementList.localAchievements(gameDir) }
         val st = SteamAccount.state.value
         if (SteamAccount.signedIn && st.cloudOn) SteamAccount.syncSaves(gameDir, full = true)
@@ -269,13 +284,19 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
         )
     }
 
-    val font = remember(dirOk, gameDir) { if (dirOk) { GameAssets.init(gameDir); GameAssets.font } else null }
+    // Both games have the same font: a missing one borrows it from the other.
+    val font = remember(dirOk, gameDir, storageOk) {
+        val from = if (dirOk) gameDir else Game.values().firstNotNullOfOrNull { g -> prefs.dirOf(g)?.takeIf { GameSetup.isGameDir(it, g) } }
+        from?.let { GameAssets.init(it); GameAssets.font }
+    }
+    // Not while files are being copied: this screen follows that copy.
+    val tabs: @Composable () -> Unit = { GameTabs(game, enabled = copyProgress == null, onGame) }
     ProvideTextStyle(LocalTextStyle.current.copy(color = Ink, fontFamily = font ?: FontFamily.Monospace)) {
         when {
             dirOk && (page == Page.STEAM || page == Page.MODS) ->
                 SettingsPage(gameDir, if (page == Page.MODS) SettingsTab.MODS else SettingsTab.STEAM, onBack = { page = Page.READY })
-            dirOk -> ReadyScreen(gameDir, onPlay = onPlay, onSettings = { page = if (it == SettingsTab.MODS) Page.MODS else Page.STEAM })
-            else -> SetupFrame {
+            dirOk -> ReadyScreen(game, gameDir, tabs, onPlay = onPlay, onSettings = { page = if (it == SettingsTab.MODS) Page.MODS else Page.STEAM })
+            else -> SetupFrame(game, tabs) {
                 if (!storageOk) {
                     Text("STEP 1 OF 2 · STORAGE ACCESS", fontSize = 16.sp, letterSpacing = 2.sp)
                     Text("The game's files live in shared storage; the app needs access to read them.", fontSize = 15.sp, color = Dim)
@@ -283,7 +304,7 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
                 } else {
                     Text("STEP 2 OF 2 · GAME FILES", fontSize = 16.sp, letterSpacing = 2.sp)
                     when {
-                        searching -> Text("Looking for In Stars and Time…", fontSize = 15.sp, color = Dim)
+                        searching -> Text("Looking for ${game.title}…", fontSize = 15.sp, color = Dim)
                         copyProgress != null -> {
                             Text("Copying from GameNative… ${((copyProgress ?: 0f) * 100).toInt()}%", fontSize = 15.sp)
                             LinearProgressIndicator(progress = { copyProgress ?: 0f }, modifier = Modifier.width(400.dp), color = Ink, trackColor = Faint)
@@ -295,8 +316,8 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
                         // PC text first, GameNative button last: focusing the button scrolls the
                         // whole card into view, so a d-pad player sees every option.
                         Text(
-                            "Or copy the game's www folder from a PC (the Steam install: In Stars And Time/www) to " +
-                                "${GameSetup.COPY_TARGET}, then come back here. Or, from GameNative:",
+                            "Or copy the game's www folder from a PC (the Steam install: ${game.steamFolder}/www) to " +
+                                "${game.copyTarget}, then come back here. Or, from GameNative:",
                             fontSize = 15.sp, color = Dim,
                         )
                         when (gameNative) {
@@ -306,7 +327,7 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
                                     gameNative = withContext(Dispatchers.IO) {
                                         when {
                                             !GameSetup.hasRoot() -> GameNativeCheck.NO_ROOT
-                                            GameSetup.gameNativeHasGame() -> GameNativeCheck.FOUND
+                                            GameSetup.gameNativeHasGame(game) -> GameNativeCheck.FOUND
                                             else -> GameNativeCheck.NOT_FOUND
                                         }
                                     }
@@ -314,17 +335,17 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
                             })
                             GameNativeCheck.CHECKING -> Text("Asking for root to look in GameNative…", fontSize = 15.sp, color = Dim)
                             GameNativeCheck.NO_ROOT -> Text("No root access, so GameNative can't be read.", fontSize = 15.sp, color = Dim)
-                            GameNativeCheck.NOT_FOUND -> Text("In Stars and Time isn't installed in GameNative.", fontSize = 15.sp, color = Dim)
+                            GameNativeCheck.NOT_FOUND -> Text("${game.title} isn't installed in GameNative.", fontSize = 15.sp, color = Dim)
                             GameNativeCheck.FOUND -> {
-                            Text("Found In Stars and Time in GameNative. Copy its game files (about 215 MB) to ${GameSetup.COPY_TARGET}?", fontSize = 15.sp, color = Dim)
+                            Text("Found ${game.title} in GameNative. Copy its game files (about ${game.copyMb} MB) to ${game.copyTarget}?", fontSize = 15.sp, color = Dim)
                             IsatButton("COPY FROM GAMENATIVE", onClick = {
                                 copyError = null
                                 copyProgress = 0f
                                 scope.launch {
-                                    val err = withContext(Dispatchers.IO) { GameSetup.copyFromGameNative { p -> copyProgress = p } }
+                                    val err = withContext(Dispatchers.IO) { GameSetup.copyFromGameNative(game) { p -> copyProgress = p } }
                                     copyProgress = null
                                     copyError = err
-                                    if (err == null) { gameDir = GameSetup.COPY_TARGET; refresh++ }
+                                    if (err == null) { gameDir = game.copyTarget; refresh++ }
                                 }
                             })
                             }

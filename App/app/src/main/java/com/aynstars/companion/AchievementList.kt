@@ -21,7 +21,7 @@ object AchievementList {
     @Volatile var assets: android.content.res.AssetManager? = null
 
     /** Achievement ids the game unlocked in this app (nwcompat.json → achievements[id] = true). */
-    fun localAchievements(gameDir: String): List<String> = try {
+    fun localAchievements(gameDir: String): List<String> = if (Game.at(gameDir)?.steamExtras == false) emptyList() else try {
         val o = JSONObject(File(gameDir, "save/nwcompat.json").readText())
         val a = o.optJSONObject("achievements") ?: JSONObject()
         a.keys().asSequence().filter { a.optBoolean(it) }.sorted().toList()

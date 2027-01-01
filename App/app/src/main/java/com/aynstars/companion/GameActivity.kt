@@ -91,7 +91,7 @@ class GameActivity : ComponentActivity() {
         pad.onSelect = { runOnUiThread { onSelect() } }
         SteamAccount.init(this)
         ViewLog.init(filesDir)
-        ViewLog.add("app", "game started, v${BuildConfig.VERSION_NAME}")
+        ViewLog.add("app", "game started (${Prefs(this).game.id}), v${BuildConfig.VERSION_NAME}")
         this.gameDir = gameDir
         asat = AsatBridge(
             pad,
@@ -174,7 +174,7 @@ class GameActivity : ComponentActivity() {
         tickClock.run()
         // In-game on Steam while the game is on screen; once online, send unlocks made offline.
         gameDir?.let { dir ->
-            SteamPresence.start(onOnline = {
+            SteamPresence.start(Game.at(dir) ?: Game.ISAT, onOnline = {
                 val local = AchievementList.localAchievements(dir)
                 if (local.any { it !in SteamAccount.state.value.onSteam }) SteamAccount.sync(local)
             })
@@ -359,7 +359,7 @@ class GameActivity : ComponentActivity() {
 
     private fun confirmQuit() {
         AlertDialog.Builder(this)
-            .setTitle("Quit In Stars and Time?")
+            .setTitle("Quit ${Prefs(this).game.title}?")
             .setMessage("Unsaved progress is lost.")
             .setPositiveButton("Quit") { _, _ -> finishAndRemoveTask() }
             .setNegativeButton("Cancel", null)
