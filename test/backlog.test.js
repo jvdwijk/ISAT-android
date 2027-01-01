@@ -61,13 +61,26 @@ function setup() {
     } };
 }
 
-test("a message is added when it closes, as drawn, line breaks as spaces", () => {
+test("a message is added when it closes, as drawn, with its line breaks", () => {
     const t = setup();
     t.show("Hello\nthere.", { close: false });
     assert.equal(t.lines().length, 0, "not while it's still on the top screen");
     t.win.terminateMessage();
-    assert.deepEqual(t.lines().map((l) => l.text), ["Hello there."]);
+    assert.deepEqual(t.lines().map((l) => l.text), ["Hello\nthere."]);
     assert.deepEqual(t.calls, ["start", "terminate"]); // the game's own methods still run
+});
+
+test("line breaks: empty lines and spaces around them go, a word wrap is a space", () => {
+    const t = setup();
+    t.show("\n One  \n\n two \n");
+    assert.equal(t.lines()[0].text, "One\ntwo");
+    t.win.startMessage();
+    t.win._textState = { text: "a b", index: 0 };
+    t.win.processNormalCharacter(t.win._textState);
+    t.win.processNewLine(t.win._textState); // YEP wraps on the space
+    t.win.processNormalCharacter(t.win._textState);
+    t.win.terminateMessage();
+    assert.equal(t.lines()[1].text, "a b");
 });
 
 test("word wrap measuring a word with its own text state isn't recorded", () => {
@@ -89,6 +102,17 @@ test("the name box gives the speaker, and its icon when it has one", () => {
     assert.equal(line.speaker, "Bo");
     assert.equal(line.icon, 153);
     assert.ok(t.calls.includes("namebox"));
+});
+
+test("the prologue tells the player character by the portrait, In Stars and Time doesn't", () => {
+    const t = setup();
+    const say = (face, text) => { t.world.face = face; t.show(text); };
+    t.ctx.asat.game = "prologue";
+    say("mc_sif_happy_1[BUST]", "Mine.");
+    say("mc_bo_happy_1[BUST]", "Theirs.");
+    t.ctx.asat.game = "isat";
+    say("mc_sif_happy_1[BUST]", "Another game.");
+    assert.deepEqual(t.lines().map((l) => l.self), [true, false, false]);
 });
 
 test("portraits: a bust goes as its name, a face sheet with its cell", () => {

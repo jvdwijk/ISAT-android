@@ -29,7 +29,11 @@ import java.util.zip.ZipInputStream
  * Per file, compared with the state at the last sync (its SHA-1 then, kept in prefs):
  *  - same on both sides → nothing to do
  *  - only changed here → upload; only changed on Steam → download
- *  - changed on both (or never synced) → the newer one wins
+ *  - changed on both (or never synced) → a [Clash]: nothing is sent or fetched until the player
+ *    picks a side in the launcher (standard 5a, 2027-01-01). Only for the settings file
+ *    ([SETTINGS]) the newer one wins without asking.
+ * The pick goes for every save that differs, not per file: global.rpgsave lists the slots, so a mix
+ * of both sides could hide saves. The side not picked is backed up first (Steam's as from-steam_<date>).
  * Before anything is downloaded the save folder is copied to save-backups/before-cloud_<date>.
  * Nothing is ever deleted, on either side. Downloads are never written while the game is open:
  * then (and in [full] = false runs, from the game itself) only uploads happen.
@@ -45,6 +49,33 @@ object SaveCloud {
     private const val MACHINE = "Ayn Stars And Time"
     /** Our own file next to the saves (nwcompat's achievement store), not part of the game. */
     private val SKIP = setOf("nwcompat.json")
+    /** The game's options (volume and such): no progress in it, so never worth a question. */
+    private const val SETTINGS = "config.rpgsave"
+    private val SLOT = Regex("""file\d+\.rpgsave""")
+
+    enum class Side { DEVICE, STEAM }
+
+    /**
+     * Saves changed here and on Steam since the last sync. [key] holds both sides' checksums: a
+     * pick only counts for the saves the player was shown.
+     */
+    data class Clash(val deviceTime: Long, val deviceSlots: Int, val steamTime: Long, val steamSlots: Int, val key: String)
+
+    class Pick(val side: Side, val clash: Clash)
+    class Result(val note: String?, val clash: Clash? = null)
+
+    internal enum class Act { SAME, UPLOAD, DOWNLOAD, CLASH }
+
+    /** What to do with one file, by its checksum at the [last] sync, [here] and on [steam] (null = not there). */
+    internal fun decide(name: String, last: String?, here: String?, steam: String?, steamNewer: Boolean): Act = when {
+        here == steam -> Act.SAME
+        steam == null -> Act.UPLOAD
+        here == null -> Act.DOWNLOAD
+        last == steam -> Act.UPLOAD
+        last == here -> Act.DOWNLOAD
+        name == SETTINGS -> if (steamNewer) Act.DOWNLOAD else Act.UPLOAD
+        else -> Act.CLASH
+    }
 
     /**
      * JavaSteam 1.8.0 hands each reply to the service registered under its name ("Cloud"), which
@@ -97,7 +128,7 @@ object SaveCloud {
         fun strs(n: Int) = f[n]?.filterIsInstance<ByteArray>()?.map { String(it, Charsets.UTF_8) } ?: emptyList()
     }
 
-    private fun call(cloud: Cloud, method: String, body: ByteArray): Msg {
+    private fun send(cloud: Cloud, method: String, body: ByteArray): Msg {
         val job = cloud.unifiedMessages!!.sendMessage<NoResponse.Builder, NoResponse.Builder>(
             NoResponse.Builder::class.java, "Cloud.$method#1", NoResponse.newBuilder().mergeFrom(body).build())
         val resp = job.toFuture().get(30, TimeUnit.SECONDS)
@@ -130,14 +161,36 @@ object SaveCloud {
 
     private class Remote(val path: String, val sha: ByteArray, val time: Long, val size: Int)
 
-    /** Runs one sync on a signed-in [client]. Returns a short note; throws with a reason on failure. */
-    fun run(client: SteamClient, saveDir: File, prefs: SharedPreferences, full: Boolean): String {
+    /** One file's bytes from Steam, checked. Null when Steam gives no address for it. */
+    private fun fetch(call: (String, ByteArray) -> Msg, name: String, r: Remote): ByteArray? {
+        val d = call("ClientFileDownload", Pb().u32(1, APP_ID).str(2, r.path).build())
+        val host = d.str(7)
+        if (host.isEmpty()) return null
+        val conn = URL((if (d.bool(9)) "https://" else "http://") + host + d.str(8)).openConnection() as HttpURLConnection
+        conn.connectTimeout = 20_000; conn.readTimeout = 30_000
+        for (h in d.msgs(10)) conn.setRequestProperty(h.str(1), h.str(2))
+        if (conn.responseCode !in 200..299) throw IOException("Download of $name failed (HTTP ${conn.responseCode}).")
+        val raw = conn.inputStream.use { it.readBytes() }
+        val data = if (d.long(2) != d.long(3)) {
+            ZipInputStream(raw.inputStream()).use { z -> z.nextEntry ?: throw IOException("$name came empty."); z.readBytes() }
+        } else raw
+        if (r.sha.isNotEmpty() && !sha1(data).contentEquals(r.sha)) throw IOException("$name came damaged (checksum).")
+        return data
+    }
+
+    /** Runs one sync on a signed-in [client]; [pick] = the player's answer to a clash. Throws with a reason on failure. */
+    fun run(client: SteamClient, saveDir: File, prefs: SharedPreferences, full: Boolean, pick: Pick? = null): Result {
         val cloud = (client.getHandler(SteamUnifiedMessages::class.java) ?: throw IOException("No Steam service handler."))
             .createService(Cloud::class.java)
+        return sync({ method, body -> send(cloud, method, body) }, saveDir, prefs, full, pick)
+    }
+
+    /** The sync itself; [call] does one Steam Cloud call (unit tests put their own Steam behind it). */
+    internal fun sync(call: (String, ByteArray) -> Msg, saveDir: File, prefs: SharedPreferences, full: Boolean, pick: Pick? = null): Result {
         saveDir.mkdirs()
 
         // Everything Steam keeps for the game (synced_change_number 0 = the full list).
-        val list = call(cloud, "GetAppFileChangelist", Pb().u32(1, APP_ID).u64(2, 0).build())
+        val list = call("GetAppFileChangelist", Pb().u32(1, APP_ID).u64(2, 0).build())
         val prefixes = list.strs(4)
         val remote = HashMap<String, Remote>()
         for (f in list.msgs(2)) {
@@ -159,26 +212,43 @@ object SaveCloud {
         val uploads = ArrayList<String>()
         var waiting = 0
         val canWrite = { full && !GameActivity.resumable }
-        for (name in (local.keys + remote.keys).toSortedSet()) {
-            val l = local[name]
-            val r = remote[name]
-            val lSha = l?.let { hex(sha1(it.readBytes())) }
-            val rSha = r?.let { hex(it.sha) }
-            when {
-                lSha != null && lSha == rSha -> m[name] = lSha
-                r == null -> uploads += name
-                l == null -> if (canWrite()) downloads += name else waiting++
-                else -> {
-                    val localChanged = m[name] != lSha
-                    val cloudChanged = m[name] != rSha
-                    val cloudWins = when {
-                        localChanged && !cloudChanged -> false
-                        cloudChanged && !localChanged -> true
-                        else -> r.time * 1000 > l.lastModified()
-                    }
-                    if (!cloudWins) uploads += name else if (canWrite()) downloads += name else waiting++
-                }
+        val names = (local.keys + remote.keys).toSortedSet()
+        val here = local.mapValues { hex(sha1(it.value.readBytes())) }
+        val steam = remote.mapValues { hex(it.value.sha) }
+        val acts = names.associateWith { n ->
+            decide(n, m[n], here[n], steam[n], (remote[n]?.time ?: 0L) * 1000 > (local[n]?.lastModified() ?: 0L))
+        }.toMutableMap()
+        for ((n, a) in acts) if (a == Act.SAME) m[n] = here.getValue(n)
+
+        if (Act.CLASH in acts.values) {
+            // Every save that differs, also those changed on one side only: the pick goes for them all.
+            val differ = names.filter { it != SETTINGS && it in local && it in remote && acts[it] != Act.SAME }
+            val clash = Clash(
+                deviceTime = differ.maxOf { local.getValue(it).lastModified() },
+                deviceSlots = local.keys.count { SLOT.matches(it) },
+                steamTime = differ.maxOf { remote.getValue(it).time * 1000 },
+                steamSlots = remote.keys.count { SLOT.matches(it) },
+                key = differ.joinToString { "$it ${here[it]} ${steam[it]}" },
+            )
+            // No pick yet, saves changed since the question, or a game is open: ask (again).
+            if (pick == null || pick.clash.key != clash.key || !canWrite()) {
+                saveManifest(prefs, m)
+                return Result(null, clash)
             }
+            if (pick.side == Side.DEVICE) {
+                // All of Steam's saves, so that restoring this backup gives Steam's state back.
+                val theirs = remote.mapValues { (n, r) ->
+                    if (here[n] == steam[n]) local.getValue(n).readBytes()
+                    else fetch(call, n, r) ?: throw IOException("Steam didn't give $n, so its saves couldn't be backed up.")
+                }
+                SaveBackup.keepSteams(theirs, Game.ISAT)?.let { throw IOException("Backup of Steam's saves failed: $it") }
+            }
+            for (n in differ) acts[n] = if (pick.side == Side.DEVICE) Act.UPLOAD else Act.DOWNLOAD
+        }
+        for ((n, a) in acts) when (a) {
+            Act.UPLOAD -> uploads += n
+            Act.DOWNLOAD -> if (canWrite()) downloads += n else waiting++
+            else -> {}
         }
 
         if (downloads.isNotEmpty() && local.isNotEmpty()) {
@@ -188,18 +258,7 @@ object SaveCloud {
         for (name in downloads) {
             if (GameActivity.resumable) { waiting++; continue } // game opened meanwhile
             val r = remote.getValue(name)
-            val d = call(cloud, "ClientFileDownload", Pb().u32(1, APP_ID).str(2, r.path).build())
-            val host = d.str(7)
-            if (host.isEmpty()) continue
-            val conn = URL((if (d.bool(9)) "https://" else "http://") + host + d.str(8)).openConnection() as HttpURLConnection
-            conn.connectTimeout = 20_000; conn.readTimeout = 30_000
-            for (h in d.msgs(10)) conn.setRequestProperty(h.str(1), h.str(2))
-            if (conn.responseCode !in 200..299) throw IOException("Download of $name failed (HTTP ${conn.responseCode}).")
-            val raw = conn.inputStream.use { it.readBytes() }
-            val data = if (d.long(2) != d.long(3)) {
-                ZipInputStream(raw.inputStream()).use { z -> z.nextEntry ?: throw IOException("$name came empty."); z.readBytes() }
-            } else raw
-            if (r.sha.isNotEmpty() && !sha1(data).contentEquals(r.sha)) throw IOException("$name came damaged (checksum).")
+            val data = fetch(call, name, r) ?: continue
             val tmp = File(saveDir, "$name.tmp")
             tmp.writeBytes(data)
             val out = File(saveDir, name)
@@ -213,7 +272,7 @@ object SaveCloud {
         var sent = 0
         if (uploads.isNotEmpty()) {
             val paths = uploads.associateWith { remote[it]?.path ?: (template + it) }
-            val batch = call(cloud, "BeginAppUploadBatch", Pb().u32(1, APP_ID).str(2, MACHINE).also { pb ->
+            val batch = call("BeginAppUploadBatch", Pb().u32(1, APP_ID).str(2, MACHINE).also { pb ->
                 paths.values.forEach { pb.str(3, it) }
             }.u64(5, clientId(prefs)).u64(6, 0).build())
             val batchId = batch.long(1)
@@ -224,14 +283,14 @@ object SaveCloud {
                     val data = file.readBytes()
                     val sha = sha1(data)
                     val path = paths.getValue(name)
-                    val begin = call(cloud, "ClientBeginFileUpload", Pb().u32(1, APP_ID).u32(2, data.size).u32(3, data.size)
+                    val begin = call("ClientBeginFileUpload", Pb().u32(1, APP_ID).u32(2, data.size).u32(3, data.size)
                         .bytes(4, sha).u64(5, file.lastModified() / 1000).str(6, path).u32(7, -1)
                         .bool(10, false).bool(11, false).u64(13, batchId).build())
                     val blocks = begin.msgs(2)
                     if (blocks.isNotEmpty()) {
                         var good = true
                         for (b in blocks) good = good && putBlock(b, data)
-                        val commit = call(cloud, "ClientCommitFileUpload", Pb().bool(1, good).u32(2, APP_ID).bytes(3, sha).str(4, path).build())
+                        val commit = call("ClientCommitFileUpload", Pb().bool(1, good).u32(2, APP_ID).bytes(3, sha).str(4, path).build())
                         if (!good || !commit.bool(1)) { ok = false; continue }
                     } // no blocks: Steam already has these exact bytes
                     m[name] = hex(sha)
@@ -242,7 +301,7 @@ object SaveCloud {
                 throw e
             } finally {
                 runCatching {
-                    call(cloud, "CompleteAppUploadBatchBlocking", Pb().u32(1, APP_ID).u64(2, batchId).u32(3, if (ok) EResult.OK.code() else EResult.Fail.code()).build())
+                    call("CompleteAppUploadBatchBlocking", Pb().u32(1, APP_ID).u64(2, batchId).u32(3, if (ok) EResult.OK.code() else EResult.Fail.code()).build())
                 }
                 saveManifest(prefs, m)
             }
@@ -256,8 +315,8 @@ object SaveCloud {
         if (got > 0) parts += "got ${files(got)} from Steam Cloud"
         if (sent > 0) parts += "sent ${files(sent)} to Steam Cloud"
         if (waiting > 0) parts += "${files(waiting)} newer on Steam (they come in on the setup screen, with the game closed)"
-        return if (parts.isEmpty()) "Save folder matches Steam Cloud (${files(remote.size)} there)."
-        else parts.joinToString(", ").replaceFirstChar { it.uppercase() } + "."
+        return Result(if (parts.isEmpty()) "Save folder matches Steam Cloud (${files(remote.size)} there)."
+        else parts.joinToString(", ").replaceFirstChar { it.uppercase() } + ".")
     }
 
     /** One upload block: an HTTP PUT of the requested slice (or the body Steam gave). */

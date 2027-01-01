@@ -121,12 +121,15 @@ private const val TO_END = 1_000_000
 internal class Group(val conv: String, val speaker: String, val face: String, val lines: List<Line>, val self: Boolean = false)
 
 /**
- * Who a face belongs to: a bust's one-letter code, or for a face sheet ("xxx_battle_1#5") the
- * sheet plus its character (two rows of 4 cells each), so each character gets their own box.
+ * Who a face belongs to: a bust's code ("X_mood_1[BUST]"; the prologue puts "mc_" in front, which
+ * made everyone there one person, player 2027-01-01), or for a face sheet ("xxx_battle_1#5") the
+ * sheet plus its character: two rows of 4 cells each on the battle sheets, one cell each on any other
+ * ("xxx_small", five people on one sheet; player, 2027-01-01). So each character gets their own box.
  */
 private fun faceSet(face: String): String {
-    val cell = face.substringAfter('#', "").toIntOrNull() ?: return face.substringBefore('_')
-    return face.substringBefore('#') + "#" + cell / 8
+    val cell = face.substringAfter('#', "").toIntOrNull() ?: return face.removePrefix("mc_").substringBefore('[').substringBefore('_').trimEnd('-')
+    val sheet = face.substringBefore('#')
+    return sheet + "#" + if (sheet.startsWith("xxx_battle")) cell / 8 else cell
 }
 
 /** The lines as boxes, oldest first. */

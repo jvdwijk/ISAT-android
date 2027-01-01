@@ -45,6 +45,9 @@ enum class Game(
     companion object {
         const val SHARED = "/storage/emulated/0"
 
+        /** The launcher's tabs from left to right: the prologue comes first (player, 2027-01-01). */
+        val tabs = listOf(PROLOGUE, ISAT)
+
         /** The game picked in the launcher. [Prefs] fills and stores it. */
         @Volatile var current: Game = ISAT
             internal set

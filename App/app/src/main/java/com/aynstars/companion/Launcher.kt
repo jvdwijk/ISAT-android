@@ -120,6 +120,7 @@ private fun saveStatus(game: Game, s: SteamAccount.State): Pair<String, Color> =
     s.account == null -> "Saves stay on this device · Steam not connected" to Dim
     s.running -> (s.step.ifEmpty { "Syncing with Steam…" }) to Dim
     s.cloudError != null || s.error != null -> "Steam sync had a problem: see Saves & Steam" to Bad
+    s.clash != null -> "Your saves differ from Steam's · choose on STEAM & SAVES" to Ink
     !s.cloudOn -> "Cloud saves off · saves stay on this device" to Dim
     s.cloudAt > 0 -> "Saves synced with Steam Cloud · ${whenText(s.cloudAt)}" to Good
     else -> "Saves not synced with Steam yet" to Dim
@@ -306,9 +307,9 @@ private fun ReportButton() {
  */
 @Composable
 fun GameTabs(game: Game, enabled: Boolean, onPick: (Game) -> Unit) {
-    val all = Game.values()
+    val all = Game.tabs
     val on by androidx.compose.runtime.rememberUpdatedState(enabled)
-    val step = { s: Int -> all.getOrNull(game.ordinal + s)?.let { if (on) onPick(it) } }
+    val step = { s: Int -> all.getOrNull(all.indexOf(game) + s)?.let { if (on) onPick(it) } }
     LaunchedEffect(game) { LauncherTabs.step.collect { step(it) } }
     var drag by remember { mutableStateOf(0f) }
     Row(
@@ -539,12 +540,13 @@ private fun SteamPage(gameDir: String, first: FocusRequester, onRestore: () -> U
                 )
                 when {
                     steam.cloudError != null -> Line(steam.cloudError!!, Bad, small = true)
+                    steam.clash != null -> Line("Your saves changed here and on Steam. Nothing syncs until you choose.", small = true)
                     steam.cloudNote != null -> Line(steam.cloudNote!!, Good, small = true, lines = 1)
-                    else -> Line(if (steam.cloudOn) "In when this screen opens, up when you leave the game. Newest wins." else "Turn on to keep saves in Steam Cloud.", Dim, small = true)
+                    else -> Line(if (steam.cloudOn) "In when this screen opens, up when you leave the game. Both changed? You choose." else "Turn on to keep saves in Steam Cloud.", Dim, small = true)
                 }
                 Spacer(Modifier.weight(1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (steam.cloudOn) IsatButton("SYNC NOW", enabled = !steam.running, onClick = { SteamAccount.syncSaves(gameDir, full = true) }, focus = if (unsent) null else first)
+                    if (steam.cloudOn) IsatButton(if (steam.clash != null) "CHOOSE ›" else "SYNC NOW", enabled = !steam.running, onClick = { if (steam.clash != null) SteamAccount.clashLater(false) else SteamAccount.syncSaves(gameDir, full = true) }, focus = if (unsent) null else first)
                     IsatButton(if (steam.cloudOn) "TURN OFF" else "TURN ON", enabled = !steam.running, onClick = { SteamAccount.setCloudOn(!steam.cloudOn) }, focus = if (unsent || steam.cloudOn) null else first)
                 }
             }
@@ -671,6 +673,44 @@ private fun BackupsCard(gameDir: String, modifier: Modifier, focus: FocusRequest
                 }
             })
             IsatButton("RESTORE ›", enabled = info.third, onClick = { if (!busy) onRestore() })
+        }
+    }
+}
+
+/**
+ * Saves changed here and on Steam since the last sync (SaveCloud.Clash): the player picks which to
+ * keep. B or DECIDE LATER leaves it open; PLAY still works, and nothing syncs until the pick.
+ */
+@Composable
+fun ClashPage(gameDir: String, clash: SaveCloud.Clash) {
+    val steam by SteamAccount.state.collectAsState()
+    val first = remember { FocusRequester() }
+    val later = { SteamAccount.clashLater(true) }
+    BackHandler(onBack = later)
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(50); runCatching { first.requestFocus() } }
+    @Composable
+    fun side(title: String, time: Long, slots: Int, newest: Boolean, button: String, side: SaveCloud.Side, modifier: Modifier, focus: FocusRequester?) =
+        Card(title, modifier) {
+            Text("Saved " + whenText(time), fontSize = 20.sp)
+            Line(slotsText(slots) + if (newest) " · newest" else "", if (newest) Good else Dim)
+            Spacer(Modifier.height(8.dp))
+            // Steam may still be busy with achievements: greyed out until then.
+            IsatButton(button, onClick = { SteamAccount.pickSaves(gameDir, side) }, Modifier.fillMaxWidth(), enabled = !steam.running, focus = focus)
+        }
+    Box(Modifier.fillMaxSize().background(Night)) {
+        StarField(alpha = 0.4f)
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 16.dp).verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
+        ) {
+            Text("WHICH SAVES DO YOU WANT TO KEEP?", fontSize = 22.sp, letterSpacing = 3.sp, textAlign = TextAlign.Center)
+            Text("Your saves changed here and on Steam since the last sync.", fontSize = 15.sp, color = Dim, textAlign = TextAlign.Center)
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                side("THIS DEVICE", clash.deviceTime, clash.deviceSlots, clash.deviceTime > clash.steamTime, "KEEP THESE", SaveCloud.Side.DEVICE, Modifier.weight(1f), first)
+                side("STEAM CLOUD", clash.steamTime, clash.steamSlots, clash.steamTime > clash.deviceTime, "KEEP STEAM'S", SaveCloud.Side.STEAM, Modifier.weight(1f), null)
+            }
+            Text("This goes for all your saves. The ones you don't keep go to BACKUPS first.", fontSize = 15.sp, color = Dim, textAlign = TextAlign.Center)
+            IsatButton("DECIDE LATER", onClick = later)
         }
     }
 }

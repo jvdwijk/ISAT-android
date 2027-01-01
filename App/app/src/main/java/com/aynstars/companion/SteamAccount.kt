@@ -78,6 +78,10 @@ object SteamAccount {
         val cloudNote: String? = null,
         val cloudError: String? = null,
         val cloudAt: Long = 0L,
+        /** Saves changed here and on Steam: nothing syncs until the player picks ([pickSaves]). */
+        val clash: SaveCloud.Clash? = null,
+        /** DECIDE LATER: the question waits behind CHOOSE on STEAM & SAVES. */
+        val clashLater: Boolean = false,
         /** Show as in-game on Steam while playing, which also counts play time ([SteamPresence]). */
         val playingOn: Boolean = true,
     ) {
@@ -89,7 +93,8 @@ object SteamAccount {
      * One session's work: achievements to send, and (with [saveDir]) a save sync. [extras] false =
      * only sign in (the prologue has no achievements or cloud saves on Steam).
      */
-    private data class Job(val ids: List<String>, val saveDir: java.io.File? = null, val full: Boolean = false, val extras: Boolean = true)
+    private data class Job(val ids: List<String>, val saveDir: java.io.File? = null, val full: Boolean = false, val extras: Boolean = true,
+        val pick: SaveCloud.Pick? = null)
 
     /**
      * The save folder Steam Cloud may touch: In Stars and Time's only. The prologue's saves have
@@ -150,9 +155,27 @@ object SteamAccount {
         launch(qr = false, Job(AchievementList.localAchievements(gameDir), cloudDir(gameDir)?.takeIf { _state.value.cloudOn }, full = false))
     }
 
+    /** The player's answer to a clash: keep this side's saves; the other side's are backed up first. */
+    fun pickSaves(gameDir: String, side: SaveCloud.Side) {
+        val clash = _state.value.clash ?: return
+        if (!signedIn || _state.value.running) return
+        val dir = cloudDir(gameDir) ?: return
+        update { it.copy(clash = null) }
+        launch(qr = false, Job(AchievementList.localAchievements(gameDir), dir, full = true, pick = SaveCloud.Pick(side, clash)))
+    }
+
+    fun clashLater(later: Boolean) = update { it.copy(clashLater = later) }
+
+    /** Debug builds: shows the question without Steam, to look at the screen. Its key matches no real saves. */
+    internal fun debugClash() {
+        if (!BuildConfig.DEBUG) return
+        val now = System.currentTimeMillis()
+        update { it.copy(clash = SaveCloud.Clash(now - 3_600_000, 5, now - 90_000_000, 4, "debug"), clashLater = false) }
+    }
+
     fun setCloudOn(on: Boolean) {
         prefs?.edit()?.putBoolean("cloudOn", on)?.apply()
-        update { it.copy(cloudOn = on, cloudNote = null, cloudError = null) }
+        update { it.copy(cloudOn = on, cloudNote = null, cloudError = null, clash = null) }
     }
 
     fun setPlayingOn(on: Boolean) {
@@ -234,7 +257,7 @@ object SteamAccount {
         if (blocked(if (qr) "sign-in" else "sync")) return
         // A sync asked for while one runs (a new unlock mid-sync) runs right after it.
         if (_state.value.running) {
-            if (!qr) pending = pending?.let { p -> Job(job.ids, job.saveDir ?: p.saveDir, job.full || p.full, job.extras || p.extras) } ?: job
+            if (!qr) pending = pending?.let { p -> Job(job.ids, job.saveDir ?: p.saveDir, job.full || p.full, job.extras || p.extras, job.pick ?: p.pick) } ?: job
             return
         }
         stop = false
@@ -408,8 +431,8 @@ object SteamAccount {
                 Thread({
                     update { it.copy(step = "Syncing saves with Steam Cloud…") }
                     try {
-                        val note = SaveCloud.run(client, cloudDir, prefs!!, job.full)
-                        update { it.copy(cloudNote = note, cloudError = null, cloudAt = prefs?.getLong("cloudAt", 0L) ?: 0L) }
+                        val r = SaveCloud.run(client, cloudDir, prefs!!, job.full, job.pick)
+                        update { it.copy(cloudNote = r.note, clash = r.clash, clashLater = false, cloudError = null, cloudAt = prefs?.getLong("cloudAt", 0L) ?: 0L) }
                     } catch (e: Exception) {
                         update { it.copy(cloudError = "Steam Cloud: " + (e.message ?: e.javaClass.simpleName)) }
                     }

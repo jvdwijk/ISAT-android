@@ -5,12 +5,20 @@ changes under `## Unreleased`; rename it to `## [<version>] - <date>` when relea
 
 ## Unreleased
 
+- Cloud saves: when your saves changed both on this device and on Steam, the app now asks which to keep.
+  Before, the newest won without asking. The saves you don't keep go to BACKUPS first.
 - The app now also plays the prologue, START AGAIN START AGAIN START AGAIN: a prologue. Pick the game
   at the top of the start screen (L2/R2, a tap or a swipe). You need your own copy of each game.
 - Each game has its own folder, saves, backups and Steam download, so they never mix.
 - The prologue has no achievements or cloud saves on Steam: its saves stay on this device, with a
   backup when you press PLAY.
+- The start screen opens on the game you picked last. The first time that is In Stars and Time.
 - START opens the menu in the prologue too. The prologue's title leaves out its link to the store.
+- The prologue explains its controls with the controller's buttons instead of keyboard keys.
+- In the prologue's battles the companion lists the commands from top to bottom, the way the D-pad goes.
+- The dialogue backlog keeps the line breaks of the game's messages.
+- The party's portraits stay on the top screen while you pick a skill or an item in the prologue's battles.
+- In the prologue's message about the party, each person gets their own box in the dialogue backlog.
 
 ## [0.3.1] - 2026-12-30
 

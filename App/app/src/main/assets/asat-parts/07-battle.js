@@ -117,6 +117,9 @@ asat.tapBack = () => {
 // own windows keep working (cursor, input, help text) but are drawn fully transparent on top.
 // The help window (the move's description) stays visible. On one screen without room for the
 // companion beside the battle, or with Side Panel OFF (asat.ownLists), the game keeps drawing them.
+// The engine's WindowLayer first clears the area under every window it draws, also under a see-through
+// one. In the prologue the lists sit on top of the party's portraits, which vanished (player,
+// 2027-01-01): without _isWindow (read only there) the layer leaves a hidden list's area alone.
 nwcompat.patches.push({
     stage: "onload",
     target: "common",
@@ -129,9 +132,11 @@ nwcompat.patches.push({
                 if (!asat.ownLists()) {
                     this._asatHid = true;
                     this.alpha = 0;
+                    if (asat.game === "prologue") this._isWindow = false;
                 } else if (this._asatHid) {
                     this._asatHid = false;
                     this.alpha = 1;
+                    if (asat.game === "prologue") this._isWindow = true;
                 }
             };
         }

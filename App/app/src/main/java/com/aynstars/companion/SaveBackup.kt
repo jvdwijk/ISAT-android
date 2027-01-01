@@ -19,7 +19,7 @@ object SaveBackup {
     internal fun rootOf(game: Game) = testRoot ?: game.backups
     private const val PART = ".part"
     private const val FORMAT = "yyyy-MM-dd_HH-mm-ss"
-    private val NAME = Regex("""(auto_|before-restore_|before-cloud_|)(\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d)""")
+    private val NAME = Regex("""(auto_|before-restore_|before-cloud_|from-steam_|)(\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d)""")
     private val SLOT = Regex("""file\d+\.rpgsave""")
 
     enum class Kind(val prefix: String, val label: String) {
@@ -27,6 +27,7 @@ object SaveBackup {
         MANUAL("", "Made by you"),
         BEFORE_RESTORE("before-restore_", "Before a restore"),
         BEFORE_CLOUD("before-cloud_", "Before a cloud sync"),
+        FROM_STEAM("from-steam_", "Steam's saves, not chosen"),
     }
 
     class Backup(val dir: File, val kind: Kind, val stamp: String, val slots: Int) {
@@ -96,6 +97,21 @@ object SaveBackup {
      * [game]'s: a sync can still run while the launcher already shows the other game.
      */
     fun safetyCopy(saveDir: File, prefix: String, game: Game): String? = snapshot(files(saveDir), prefix, game)
+
+    /** Keeps Steam's saves ([saves]: name → content) as a backup, before an upload replaces them. Null when done. */
+    fun keepSteams(saves: Map<String, ByteArray>, game: Game): String? {
+        val tmp = File(rootOf(game), "steam-saves$PART")
+        return try {
+            tmp.deleteRecursively()
+            tmp.mkdirs()
+            for ((name, data) in saves) File(tmp, name).writeBytes(data)
+            snapshot(files(tmp), Kind.FROM_STEAM.prefix, game)
+        } catch (e: Exception) {
+            e.message ?: "Copy failed."
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
 
     /** Only the saves count: nwcompat.json changes by itself. */
     private fun same(a: List<File>, b: List<File>): Boolean {

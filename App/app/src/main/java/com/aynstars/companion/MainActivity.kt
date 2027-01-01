@@ -68,6 +68,8 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (BuildConfig.DEBUG) intent.getStringExtra("fakeUpdate")?.let { Updater.fake(it) }
+        // The "which saves" question with made-up numbers, for a look at the screen (use with steamOffline).
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("fakeClash", false)) { SteamAccount.init(this); SteamAccount.debugClash() }
         // Debug-only download tests over adb into a test folder (--es dlTest <folder>, see debugDownload).
         if (BuildConfig.DEBUG) debugDownload(this, intent)
         // Opened from the launcher while the game is suspended: straight back into it.
@@ -272,11 +274,14 @@ private fun SetupScreen(game: Game, onGame: (Game) -> Unit, onGrantStorage: () -
         else if (SteamAccount.signedIn && local.any { it !in st.onSteam }) SteamAccount.sync(local)
     }
 
+    val steam by SteamAccount.state.collectAsState()
+    val clash = steam.clash?.takeIf { dirOk && game.steamExtras && !steam.clashLater }
     val unfinished = dl.unfinished && isDownloadDir(gameDir)
-    LaunchedEffect(dirOk, page, unfinished) {
+    LaunchedEffect(dirOk, page, unfinished, clash != null) {
         setHint(
             when {
                 !dirOk -> "Finish setup on the top screen"
+                clash != null -> "Choose your saves on the top screen"
                 page == Page.STEAM || page == Page.MODS -> ""
                 unfinished -> "Finish the game download on the top screen"
                 else -> "Press Ⓐ to play"
@@ -293,6 +298,7 @@ private fun SetupScreen(game: Game, onGame: (Game) -> Unit, onGrantStorage: () -
     val tabs: @Composable () -> Unit = { GameTabs(game, enabled = copyProgress == null, onGame) }
     ProvideTextStyle(LocalTextStyle.current.copy(color = Ink, fontFamily = font ?: FontFamily.Monospace)) {
         when {
+            clash != null -> ClashPage(gameDir, clash)
             dirOk && (page == Page.STEAM || page == Page.MODS) ->
                 SettingsPage(gameDir, if (page == Page.MODS) SettingsTab.MODS else SettingsTab.STEAM, onBack = { page = Page.READY })
             dirOk -> ReadyScreen(game, gameDir, tabs, onPlay = onPlay, onSettings = { page = if (it == SettingsTab.MODS) Page.MODS else Page.STEAM })

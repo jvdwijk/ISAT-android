@@ -25,7 +25,8 @@ asat.commitMessage = () => {
     // A portrait code at the very start (\bustClear[0,0] in the "clear" macro) leaves its last
     // number behind as drawn text (seen 2026-12-10: "0(Who …"): drop a leftover run of digits,
     // commas and ] glued to the first real character. "100 coins" (a space after) is untouched.
-    const text = m.text.replace(/\s+/g, " ").trim().replace(/^[\d,\]]+(?=[^\s\d.,%:\]])/, "");
+    // Line breaks the writer put in stay; empty lines don't.
+    const text = m.text.replace(/[^\S\n]+/g, " ").replace(/ ?\n[ \n]*/g, "\n").trim().replace(/^[\d,\]]+(?=[^\s\d.,%:\]])/, "");
     if (!text) return;
     // Most ISAT lines show their speaker only as a bust portrait ("X_mood_1[BUST]" in img/faces);
     // the name box is used only for lines without one (checked over all data, 2026-12-09: never
@@ -39,7 +40,7 @@ asat.commitMessage = () => {
     const speaker = m.speaker || asat.bustSpeaker(m.face || "");
     const last = asat.backlog[asat.backlog.length - 1];
     if (last && last.text === text && last.speaker === speaker) return;
-    asat.backlog.push({ id: ++asat.backlogSeq, conv: m.conv, speaker: speaker, face: m.face || "", icon: m.speaker ? (m.icon || 0) : 0, text: text, self: asat.isSelf(speaker) });
+    asat.backlog.push({ id: ++asat.backlogSeq, conv: m.conv, speaker: speaker, face: m.face || "", icon: m.speaker ? (m.icon || 0) : 0, text: text, self: asat.isSelf(speaker) || asat.isSelfFace(m.face || "") });
     if (asat.backlog.length > asat.BACKLOG_MAX) asat.backlog.shift();
 };
 /** The message bust the game shows right now ("S_awkward_1[BUST]"), or "". */
@@ -54,6 +55,8 @@ asat.shownBust = () => {
 asat.isSelf = (speaker) => {
     try { const a = $gameActors.actor(1); return !!speaker && !!a && a.name() === speaker; } catch (e) { return false; }
 };
+/** The prologue names no speakers: there the portrait tells the player character ("mc_sif_mood_1[BUST]"). */
+asat.isSelfFace = (face) => asat.game === "prologue" && /^mc_sif_/i.test(face);
 // A face for the app: busts ("X_mood_1[BUST]") are one picture per file; other faces are
 // standard sheets of 144 px cells, 4 a row (xxx_battle_1: 4x7, two rows per character), so
 // those also carry the cell: "xxx_battle_1#5" (player, 2026-12-13: whole sheet was drawn).
@@ -110,7 +113,11 @@ nwcompat.patches.push({
         };
         const newLine = W.processNewLine;
         W.processNewLine = function (textState) {
-            if (asat.msg && textState === this._textState) asat.msg.text += " ";
+            // A real line break stands on "\n"; YEP's word wrap calls this on a space, and the app
+            // wraps by itself (player, 2027-01-01: the list of controls ran on as one line).
+            if (asat.msg && textState && textState === this._textState) {
+                asat.msg.text += textState.text && textState.text[textState.index] === "\n" ? "\n" : " ";
+            }
             return newLine.apply(this, arguments);
         };
         // The answer picked in a choice list (player, 2026-12-12: the talk after it is about it).

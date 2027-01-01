@@ -49,6 +49,34 @@ class LogicTest {
         assertEquals(listOf(listOf(1, 2), listOf(3), listOf(4)), boxes.map { b -> b.lines.map { it.id } })
     }
 
+    /** The prologue has no names, only portraits that all start with "mc_" (player, 2027-01-01). */
+    @Test fun dialogueWithoutNamesSplitsByPortrait() {
+        val boxes = group(listOf(
+            Line(1, "a", "", "mc_ana_happy_1[BUST]", "one"),
+            Line(2, "a", "", "mc_ana_sad_2[BUST]", "same person, another mood"),
+            Line(3, "a", "", "mc_bo_happy_1[BUST]", "someone else"),
+            Line(4, "a", "", "", "narration"),
+            Line(5, "a", "", "A_happy_1[BUST]", "one letter"),
+            Line(6, "a", "", "A_sad_1[BUST]", "still them"),
+            Line(7, "a", "", "B_sad_1[BUST]", "not them"),
+        ))
+        assertEquals(listOf(listOf(1, 2), listOf(3), listOf(4), listOf(5, 6), listOf(7)), boxes.map { b -> b.lines.map { it.id } })
+    }
+
+    /** Battle sheets hold 8 cells per person, other sheets one person per cell (player, 2027-01-01). */
+    @Test fun dialogueSplitsFaceSheets() {
+        val boxes = group(listOf(
+            Line(1, "a", "", "xxx_small#0", "one"),
+            Line(2, "a", "", "xxx_small#1", "two"),
+            Line(3, "a", "", "xxx_small#1", "two again"),
+            Line(4, "a", "", "xxx_small#12", "three"),
+            Line(5, "a", "", "xxx_battle_1#0", "four"),
+            Line(6, "a", "", "xxx_battle_1#7", "four, another mood"),
+            Line(7, "a", "", "xxx_battle_1#8", "five"),
+        ))
+        assertEquals(listOf(listOf(1), listOf(2, 3), listOf(4), listOf(5, 6), listOf(7)), boxes.map { b -> b.lines.map { it.id } })
+    }
+
     @Test fun versionCompare() {
         assertTrue(Updater.newer("0.1.30", "0.1.29"))
         assertTrue(Updater.newer("0.2.0", "0.1.99"))
@@ -212,6 +240,11 @@ class LogicTest {
         assertNull(Game.at(www("Another game").path))
         assertFalse(GameSetup.isGameDir(prologue, Game.ISAT))
         assertFalse(GameSetup.isGameDir(isat, Game.PROLOGUE))
+    }
+
+    @Test fun launcherTabsHoldEveryGameOnceWithThePrologueOnTheLeft() {
+        assertEquals(listOf(Game.PROLOGUE, Game.ISAT), Game.tabs)
+        assertEquals(Game.values().toSet(), Game.tabs.toSet())
     }
 
     @Test fun theGamesShareNoFolder() {

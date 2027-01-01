@@ -40,6 +40,28 @@ if (asat.game === "prologue") {
             Input.gamepadMapper[9] = Input.gamepadMapper[9] || "escape";
         },
     });
+    // The prologue explains its keyboard keys: show this app's buttons instead (player, 2027-01-01).
+    // Swapped as the message is read, so the screen and the backlog both follow. Only these exact
+    // phrases; the map's menu opens on START / Y, not on B.
+    asat.PAD_WORDS = [
+        ["Arrow keys : Move", "D-pad or stick : Move"],
+        ["ENTER or Z : Interact", "A : Interact"],
+        ["ESC or X or 0 : Cancel, Menu", "B : Cancel, START or Y : Menu"],
+        ["SHIFT while moving : Run", "X while moving : Run"],
+        ["pressing ESC or X or 0", "pressing START or Y"],
+    ];
+    asat.padWords = (text) => asat.PAD_WORDS.reduce((t, [keys, pad]) => t.split(keys).join(pad), text);
+    nwcompat.patches.push({
+        stage: "onload",
+        target: "common",
+        name: "asat-pad-words",
+        patch: () => {
+            const all = Game_Message.prototype.allText;
+            Game_Message.prototype.allText = function () {
+                return asat.padWords(all.apply(this, arguments));
+            };
+        },
+    });
     // The grey bar behind the chosen line sat up and left of it: nwcompat's cursor leaves out the
     // window's padding and lies over the text. MV's own (rpg_core _refreshCursor) adds the padding
     // and draws it under the text. Here and not in _refreshCursor: SRD_BattleStatusCustomizer

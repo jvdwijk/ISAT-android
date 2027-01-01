@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
  * way on both screens. The top screen hides its lists (asat-parts "asat-battle-lists") and keeps the
  * description bar. No weak spots or damage rates: the game wants you to read those from a foe's
  * look. Targets are still picked on the top screen (the list here just follows along).
+ * The prologue's commands are one column (up / down), so there they are a list here too.
  */
 @Composable
 fun BattleScreen(b: Battle, tapRow: (String, Int) -> Unit, back: () -> Unit) {
@@ -59,8 +60,12 @@ fun BattleScreen(b: Battle, tapRow: (String, Int) -> Unit, back: () -> Unit) {
         }
         val inList = input.kind == "skill" || input.kind == "item"
         val row = commands?.takeIf { input.kind == "command" || (inList && it.actor == input.actor) }
-        if (row != null) CommandRow(row, live = input.kind == "command", tapRow)
-        if (input.kind != "command") {
+        // One column: the live list below; no row above a skill list, it would read as left / right.
+        val column = input.kind == "command" && input.cols == 1
+        if (row != null && row.cols > 1) CommandRow(row, live = input.kind == "command", tapRow)
+        if (column) {
+            Grid(input, tapRow, Modifier.weight(1f))
+        } else if (input.kind != "command") {
             Text(
                 (if (input.actor.isNotEmpty() && input.kind != "party") input.actor.uppercase() + " · " else "") + kindTitle(input.kind),
                 color = Dim, fontSize = 13.sp, maxLines = 1,

@@ -49,6 +49,22 @@ test("lists come back when the 2nd screen goes away during a battle", () => {
     assert.equal(w.alpha, 1);
 });
 
+test("prologue: a hidden list doesn't clear what is behind it, a shown one does", () => {
+    for (const [game, hidden] of [["prologue", false], ["isat", true]]) {
+        const ctx = load({ asatNative: { game: () => game, oneScreen: () => 0 } });
+        class Window_BattleSkill { constructor() { this.alpha = 1; this._isWindow = true; } update() {} }
+        class Window_BattleItem extends Window_BattleSkill {}
+        set(ctx, { Window_BattleSkill, Window_BattleItem });
+        patch(ctx, "asat-battle-lists");
+        const w = new Window_BattleSkill();
+        w.update();
+        assert.equal(w._isWindow, hidden, game);
+        ctx.asat.setOneScreen(2);
+        w.update();
+        assert.equal(w._isWindow, true, game);
+    }
+});
+
 test("options about the 2nd screen show only when there is one", () => {
     const ctx = start(0);
     set(ctx, {

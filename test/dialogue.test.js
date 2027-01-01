@@ -22,10 +22,10 @@ function say(ctx, msg) {
     return plain(ctx.asat.backlog[ctx.asat.backlog.length - 1] || null);
 }
 
-test("a line keeps its text with spaces tidied; a name box speaker gets its icon", () => {
+test("a line keeps its text and line breaks with spaces tidied; a name box speaker gets its icon", () => {
     const ctx = withParty();
     const line = say(ctx, { text: "  Hello\n  there  ", speaker: "Bo", icon: 5 });
-    assert.equal(line.text, "Hello there");
+    assert.equal(line.text, "Hello\nthere");
     assert.equal(line.speaker, "Bo");
     assert.equal(line.icon, 5);
     assert.equal(line.self, false);
