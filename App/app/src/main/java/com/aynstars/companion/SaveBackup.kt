@@ -19,7 +19,7 @@ object SaveBackup {
     internal fun rootOf(game: Game) = testRoot ?: game.backups
     private const val PART = ".part"
     private const val FORMAT = "yyyy-MM-dd_HH-mm-ss"
-    private val NAME = Regex("""(auto_|before-restore_|before-cloud_|from-steam_|)(\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d)""")
+    private val NAME = Regex("""(auto_|before-restore_|before-cloud_|from-steam_|cloud-before-upload_|)(\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d)""")
     private val SLOT = Regex("""file\d+\.rpgsave""")
 
     enum class Kind(val prefix: String, val label: String) {
@@ -28,6 +28,7 @@ object SaveBackup {
         BEFORE_RESTORE("before-restore_", "Before a restore"),
         BEFORE_CLOUD("before-cloud_", "Before a cloud sync"),
         FROM_STEAM("from-steam_", "Steam's saves, not chosen"),
+        BEFORE_UPLOAD("cloud-before-upload_", "Steam's saves, before an upload"),
     }
 
     class Backup(val dir: File, val kind: Kind, val stamp: String, val slots: Int) {
@@ -99,13 +100,13 @@ object SaveBackup {
     fun safetyCopy(saveDir: File, prefix: String, game: Game): String? = snapshot(files(saveDir), prefix, game)
 
     /** Keeps Steam's saves ([saves]: name → content) as a backup, before an upload replaces them. Null when done. */
-    fun keepSteams(saves: Map<String, ByteArray>, game: Game): String? {
+    fun keepSteams(saves: Map<String, ByteArray>, game: Game, kind: Kind = Kind.FROM_STEAM): String? {
         val tmp = File(rootOf(game), "steam-saves$PART")
         return try {
             tmp.deleteRecursively()
             tmp.mkdirs()
             for ((name, data) in saves) File(tmp, name).writeBytes(data)
-            snapshot(files(tmp), Kind.FROM_STEAM.prefix, game)
+            snapshot(files(tmp), kind.prefix, game).also { if (it == null && kind == Kind.BEFORE_UPLOAD) prune(kind, game) }
         } catch (e: Exception) {
             e.message ?: "Copy failed."
         } finally {
@@ -121,8 +122,8 @@ object SaveBackup {
         return x.keys == y.keys && x.all { (n, f) -> f.readBytes().contentEquals(y.getValue(n).readBytes()) }
     }
 
-    /** Only the app's own automatic backups, by their exact name. */
-    private fun prune() = all().filter { it.kind == Kind.AUTO }.drop(KEEP_AUTO).forEach { it.dir.deleteRecursively() }
+    /** Only the kinds the app makes at every play or upload, by their exact name. */
+    private fun prune(kind: Kind = Kind.AUTO, game: Game = Game.current) = all(game).filter { it.kind == kind }.drop(KEEP_AUTO).forEach { it.dir.deleteRecursively() }
 
     /** Copies under a temporary name first, so a half-made backup never shows up as one. */
     private fun snapshot(src: List<File>, prefix: String, game: Game = Game.current): String? {

@@ -10,6 +10,14 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import thor.steam.CloudIn
+import thor.steam.CloudOut
+import thor.steam.DownloadException
+import thor.steam.DownloadProblem
+import thor.steam.StallWatch
+import thor.steam.SteamDepot
+import thor.steam.SteamDownload
+import thor.steam.SteamLibrary
 
 /** App logic that runs without a device: updates, the Steam depot choice, mod zips, Steam Cloud's protobuf, the game folder. */
 class LogicTest {
@@ -117,31 +125,31 @@ class LogicTest {
     }
 
     @Test fun depotsWithAPublicManifest() {
-        val list = GameDownload.depotsFrom(appInfo(
+        val list = SteamLibrary.depots(SteamLibrary.root(appInfo(
             depot("1677311", null, null, "5338545446407094124", size = "560188208"),
             depot("1677312", "windows", null, null), // no public manifest
             depot("1677313", "macos", null, "7", nested = false),
-        ))
+        )))
         assertEquals(listOf(1677311, 1677313), list.map { it.id })
-        assertEquals(GameDownload.Depot(1677311, "", "", 5338545446407094124L, 560188208L, 50L), list[0])
+        assertEquals(SteamDepot(1677311, "", "", 5338545446407094124L, 560188208L, 50L), list[0])
         assertEquals(0L, list[1].size)
     }
 
     @Test fun depotsUnderAppinfo() {
-        assertEquals(listOf(1), GameDownload.depotsFrom(appInfo(depot("1", null, null, "9"), wrapped = true)).map { it.id })
-        assertEquals(emptyList<GameDownload.Depot>(), GameDownload.depotsFrom(KeyValue("root")))
+        assertEquals(listOf(1), SteamLibrary.depots(SteamLibrary.root(appInfo(depot("1", null, null, "9"), wrapped = true))).map { it.id })
+        assertEquals(emptyList<SteamDepot>(), SteamLibrary.depots(KeyValue("root")))
     }
 
     @Test fun pickTheWindowsDepot() {
-        fun d(id: Int, os: String, lang: String) = GameDownload.Depot(id, os, lang, id.toLong(), 1, 1)
+        fun d(id: Int, os: String, lang: String) = SteamDepot(id, os, lang, id.toLong(), 1, 1)
         // ISAT today: one depot, no os list, no language.
-        assertEquals(1, GameDownload.pickDepot(listOf(d(1, "", "")))?.id)
+        assertEquals(1, SteamLibrary.windowsDepot(listOf(d(1, "", "")))?.id)
         // A Windows depot beats one without an os list; no language beats English.
-        assertEquals(3, GameDownload.pickDepot(listOf(d(1, "", ""), d(2, "windows", "english"), d(3, "windows", "")))?.id)
-        assertEquals(2, GameDownload.pickDepot(listOf(d(1, "", ""), d(2, "windows", "english")))?.id)
+        assertEquals(3, SteamLibrary.windowsDepot(listOf(d(1, "", ""), d(2, "windows", "english"), d(3, "windows", "")))?.id)
+        assertEquals(2, SteamLibrary.windowsDepot(listOf(d(1, "", ""), d(2, "windows", "english")))?.id)
         // Other systems and other languages never.
-        assertNull(GameDownload.pickDepot(listOf(d(1, "macos", ""), d(2, "linux", ""), d(3, "windows", "german"))))
-        assertEquals(4, GameDownload.pickDepot(listOf(d(1, "macos", ""), d(4, "windows,macos", "")))?.id)
+        assertNull(SteamLibrary.windowsDepot(listOf(d(1, "macos", ""), d(2, "linux", ""), d(3, "windows", "german"))))
+        assertEquals(4, SteamLibrary.windowsDepot(listOf(d(1, "macos", ""), d(4, "windows,macos", "")))?.id)
     }
 
     // ── Mod zips ────────────────────────────────────────────────────────────
@@ -173,35 +181,35 @@ class LogicTest {
     // ── Steam Cloud protobuf ────────────────────────────────────────────────
 
     @Test fun protobufRoundTrip() {
-        val inner = SaveCloud.Pb().str(1, "file1.rpgsave").u64(2, 123L).build()
-        val data = SaveCloud.Pb()
-            .u32(1, 1677310)
-            .u64(2, Long.MAX_VALUE)
-            .bool(3, true)
-            .str(4, "Ünïcode ✦")
+        val inner = CloudOut().text(1, "file1.rpgsave").long(2, 123L).build()
+        val data = CloudOut()
+            .int(1, 1677310)
+            .long(2, Long.MAX_VALUE)
+            .flag(3, true)
+            .text(4, "Ünïcode ✦")
             .bytes(5, byteArrayOf(0, 1, 2, -1))
             .bytes(6, inner).bytes(6, inner)
-            .str(7, "a").str(7, "b")
+            .text(7, "a").text(7, "b")
             .build()
-        val m = SaveCloud.Msg(data)
+        val m = CloudIn(data)
         assertEquals(1677310L, m.long(1))
         assertEquals(Long.MAX_VALUE, m.long(2))
-        assertTrue(m.bool(3))
-        assertEquals("Ünïcode ✦", m.str(4))
+        assertTrue(m.flag(3))
+        assertEquals("Ünïcode ✦", m.text(4))
         assertArrayEquals(byteArrayOf(0, 1, 2, -1), m.bytes(5))
-        assertEquals(listOf("file1.rpgsave", "file1.rpgsave"), m.msgs(6).map { it.str(1) })
-        assertEquals(123L, m.msgs(6)[0].long(2))
-        assertEquals(listOf("a", "b"), m.strs(7))
-        assertEquals("b", m.str(7)) // a single read takes the last, like protobuf
+        assertEquals(listOf("file1.rpgsave", "file1.rpgsave"), m.parts(6).map { it.text(1) })
+        assertEquals(123L, m.parts(6)[0].long(2))
+        assertEquals(listOf("a", "b"), m.texts(7))
+        assertEquals("b", m.text(7)) // a single read takes the last, like protobuf
         assertFalse(m.has(8))
         assertEquals(0L, m.long(8))
-        assertEquals("", m.str(8))
+        assertEquals("", m.text(8))
     }
 
     @Test fun protobufFixedFieldsAreRead() {
         // Field 1 fixed64 = 7, field 2 fixed32 = 0xFFFFFFFF (unsigned).
         val data = byteArrayOf(0x09, 7, 0, 0, 0, 0, 0, 0, 0, 0x15, -1, -1, -1, -1)
-        val m = SaveCloud.Msg(data)
+        val m = CloudIn(data)
         assertEquals(7L, m.long(1))
         assertEquals(0xFFFFFFFFL, m.long(2))
     }
@@ -289,7 +297,7 @@ class LogicTest {
 
     @Test fun aDownloadWithNoSignOfLifeCountsAsStalled() {
         var now = 1000L
-        val watch = GameDownload.StallWatch(500L) { now }
+        val watch = StallWatch(500L) { now }
         now += 499; assertFalse(watch.stalled)
         watch.alive()
         now += 499; assertFalse(watch.stalled)
@@ -303,19 +311,19 @@ class LogicTest {
         val new = manifest("7_200.manifest", 2_000_000L)
         manifest("70_300.manifest", 3_000_000L) // another depot
         manifest("7_200.manifest.sha", 4_000_000L)
-        assertEquals(old, GameDownload.manifestFile(cfg, 7, 100L)) // Steam went back a version
-        assertEquals(new, GameDownload.manifestFile(cfg, 7, 200L))
-        assertEquals(new, GameDownload.manifestFile(cfg, 7, null))
-        assertEquals(new, GameDownload.manifestFile(cfg, 7, Long.MAX_VALUE)) // the downloader's "none"
-        assertNull(GameDownload.manifestFile(cfg, 8, 100L))
-        assertNull(GameDownload.manifestFile(File(cfg, "missing"), 7, 100L))
+        assertEquals(old, SteamDownload.manifestFile(cfg, 7, 100L)) // Steam went back a version
+        assertEquals(new, SteamDownload.manifestFile(cfg, 7, 200L))
+        assertEquals(new, SteamDownload.manifestFile(cfg, 7, null))
+        assertEquals(new, SteamDownload.manifestFile(cfg, 7, Long.MAX_VALUE)) // the downloader's "none"
+        assertNull(SteamDownload.manifestFile(cfg, 8, 100L))
+        assertNull(SteamDownload.manifestFile(File(cfg, "missing"), 7, 100L))
     }
 
     @Test fun aLostConnectionIsNamed() {
         val lost = java.util.concurrent.CancellationException()
-        assertTrue(GameDownload.failText(lost).startsWith("Lost the connection"))
-        assertTrue(GameDownload.failText(RuntimeException("x", lost)).startsWith("Lost the connection"))
-        assertEquals("Download failed: disk", GameDownload.failText(java.io.IOException("disk")))
+        assertTrue(GameDownload.failText(lost, "X").startsWith("Lost the connection"))
+        assertTrue(GameDownload.failText(DownloadException(DownloadProblem.FAILED, cause = RuntimeException("x", lost)), "X").startsWith("Lost the connection"))
+        assertEquals("Download failed: disk", GameDownload.failText(java.io.IOException("disk"), "X"))
     }
 
     @Test fun theNicknameShowsWhenSteamSentOne() {

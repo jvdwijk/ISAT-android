@@ -1,0 +1,14 @@
+{
+  "version": "0.4.0",
+  "files": {
+    "LoginStore.kt": "3bd33d62d4313ff2e823c9f22543b8183ea6bc849aa6ef0665fa776b215902bf",
+    "SteamAchievements.kt": "c4cd0a3f19687f1b518f7060d474b52b69b66bfe2f8e8fdd5cc5cf3e8d9607d2",
+    "SteamCloudSaves.kt": "74e56503bcc824aa0b0b19dd910fba4713eb41d3defde9c8becbe6075de76d95",
+    "SteamDownload.kt": "7d00d7b1b9bcf23a5a3b4291a7ecdf814e09c74cb4d2bcb7d727e24b970a1d60",
+    "SteamLibrary.kt": "ccf3283b26f1792437239169dd91100abafabf249599e0d8bfb1b3f1709f1127",
+    "SteamLink.kt": "f0c2fd3857ae28a0a9d01a177655fbb834687c352c2158a1879142e542d1cb50",
+    "SteamPresence.kt": "3fda52eeb156506fd225736cbf446cabf2d515f7f7db161067d195dd8dee5c4f",
+    "SteamSession.kt": "a6ce8e3d8db4e481f4b5a6a848b4da33ff91016096e9817fdab327b7585b7a39",
+    "LICENSE": "f343126be14f7852c50e8b4bfba101d24181e55ccd099af33c4267ae33bcad45"
+  }
+}

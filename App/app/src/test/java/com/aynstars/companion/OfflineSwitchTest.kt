@@ -31,14 +31,17 @@ class OfflineSwitchTest {
         assertEquals(emptyList<String>(), steam)
     }
 
-    /** Every place that makes a SteamClient is one of the four known ones; a new one needs the guard too. */
-    @Test fun everySteamClientIsGuarded() {
-        val dir = listOf("src/main/java", "app/src/main/java").map(::File).first { it.isDirectory }
-        val found = dir.walkTopDown().filter { it.extension == "kt" }.associate { f ->
-            val t = f.readText()
-            f.name to (Regex("""\bSteamClient\(""").findAll(t).count() to Regex("""\bblocked\((?!what)""").findAll(t).count())
-        }.filterValues { it.first > 0 }
-        assertEquals(mapOf("GameDownload.kt" to (2 to 2), "SteamAccount.kt" to (1 to 1), "SteamPresence.kt" to (1 to 1)), found.toSortedMap().toMap())
+    /** Every place in the app that gets itself a Steam session is a known one with a guard; a new one needs the guard too. */
+    @Test fun everySteamSessionIsGuarded() {
+        val dir = listOf("src/main/java", "app/src/main/java").map(::File).first { it.isDirectory }.resolve("com")
+        val code = dir.walkTopDown().filter { it.extension == "kt" }.associate { it.name to it.readText() }
+        fun count(r: String) = code.mapValues { Regex(r).findAll(it.value).count() }.filterValues { it > 0 }
+        // The shared code makes the connections; the app makes sessions in one place, and hands them out by login id.
+        assertEquals(emptyMap<String, Int>(), count("""\bSteamClient\("""))
+        assertEquals(mapOf("SteamAccount.kt" to 1), count("""\bSteamSession\("""))
+        val uses = mapOf("GameDownload.kt" to 2, "SteamAccount.kt" to 1, "SteamPresence.kt" to 1)
+        assertEquals(uses, count("""\bsession\(LOGIN_ID\)|\bSteamSession\.anonymous\("""))
+        assertEquals(uses, count("""\bblocked\((?!what)""").filterKeys { it in uses })
         assertTrue(BuildConfig.DEBUG)
     }
 }

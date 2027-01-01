@@ -15,6 +15,9 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.security.MessageDigest
+import thor.steam.CloudIn
+import thor.steam.CloudOut
+import thor.steam.SteamCloudSaves
 
 /** The whole save sync against a small fake Steam Cloud: who wins, when it asks, and what is backed up. */
 class SaveCloudTest {
@@ -59,24 +62,24 @@ class SaveCloudTest {
 
     private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-1").digest(b)
 
-    private fun call(method: String, body: ByteArray): SaveCloud.Msg {
+    private fun call(method: String, body: ByteArray): CloudIn {
         calls += method
-        val q = SaveCloud.Msg(body)
+        val q = CloudIn(body)
         val host = "127.0.0.1:${server.localPort}"
-        val pb = SaveCloud.Pb()
+        val pb = CloudOut()
         when (method) {
             "GetAppFileChangelist" -> for ((n, f) in steam) pb.bytes(
-                2, SaveCloud.Pb().str(1, prefix + n).bytes(2, sha(f.first)).u64(3, f.second).u32(4, f.first.size).build(),
+                2, CloudOut().text(1, prefix + n).bytes(2, sha(f.first)).long(3, f.second).int(4, f.first.size).build(),
             )
-            "ClientFileDownload" -> pb.str(7, host).str(8, "/" + q.str(2).removePrefix(prefix))
-            "BeginAppUploadBatch" -> pb.u64(1, 1L)
+            "ClientFileDownload" -> pb.text(7, host).text(8, "/" + q.text(2).removePrefix(prefix))
+            "BeginAppUploadBatch" -> pb.long(1, 1L)
             "ClientBeginFileUpload" -> {
-                uploading = q.str(6).removePrefix(prefix)
-                pb.bytes(2, SaveCloud.Pb().str(1, host).str(2, "/$uploading").build())
+                uploading = q.text(6).removePrefix(prefix)
+                pb.bytes(2, CloudOut().text(1, host).text(2, "/$uploading").build())
             }
-            "ClientCommitFileUpload" -> pb.bool(1, true)
+            "ClientCommitFileUpload" -> pb.flag(1, true)
         }
-        return SaveCloud.Msg(pb.build())
+        return CloudIn(pb.build())
     }
 
     private fun sync(full: Boolean = true, pick: SaveCloud.Pick? = null) = SaveCloud.sync(::call, save, prefs, full, pick)
@@ -129,7 +132,7 @@ class SaveCloudTest {
 
     @Test fun keepingThisDeviceBacksSteamUpFirst() {
         val c = clash()
-        assertNull(sync(pick = SaveCloud.Pick(SaveCloud.Side.DEVICE, c)).clash)
+        assertNull(sync(pick = SaveCloud.Pick(SteamCloudSaves.Side.DEVICE, c)).clash)
         assertEquals("thor", steamText("file1.rpgsave"))
         assertEquals("g-thor", steamText("global.rpgsave"))
         val b = SaveBackup.all().single { it.kind == SaveBackup.Kind.FROM_STEAM }
@@ -143,7 +146,7 @@ class SaveCloudTest {
 
     @Test fun keepingSteamsBacksThisDeviceUpFirst() {
         val c = clash()
-        assertNull(sync(pick = SaveCloud.Pick(SaveCloud.Side.STEAM, c)).clash)
+        assertNull(sync(pick = SaveCloud.Pick(SteamCloudSaves.Side.STEAM, c)).clash)
         assertEquals("pc", hereText("file1.rpgsave"))
         assertEquals("g-pc", hereText("global.rpgsave"))
         assertEquals("pc", steamText("file1.rpgsave"))
@@ -155,15 +158,44 @@ class SaveCloudTest {
     @Test fun noBackupNoUpload() {
         val c = clash()
         downloadsWork = false
-        assertTrue(runCatching { sync(pick = SaveCloud.Pick(SaveCloud.Side.DEVICE, c)) }.isFailure)
+        assertTrue(runCatching { sync(pick = SaveCloud.Pick(SteamCloudSaves.Side.DEVICE, c)) }.isFailure)
         assertEquals("pc", steamText("file1.rpgsave"))
         assertEquals(0, SaveBackup.all().size)
+    }
+
+    @Test fun anUploadBacksUpWhatItReplacesOnSteam() {
+        here("file1.rpgsave", "start", 1000); here("file2.rpgsave", "two", 1000)
+        sync()
+        assertEquals(0, SaveBackup.all().size) // nothing was replaced
+        here("file1.rpgsave", "thor", 2000)
+        sync(full = false)
+        assertEquals("thor", steamText("file1.rpgsave"))
+        val b = SaveBackup.all().single()
+        assertEquals(SaveBackup.Kind.BEFORE_UPLOAD, b.kind)
+        assertEquals("start", File(b.dir, "file1.rpgsave").readText())
+        assertEquals("two", File(b.dir, "file2.rpgsave").readText()) // a restore removes slots the backup lacks
+    }
+
+    @Test fun onlyTheNewestUploadBackupsStay() {
+        here("file1.rpgsave", "0", 1000)
+        sync()
+        for (i in 1..SaveBackup.KEEP_AUTO + 2) { here("file1.rpgsave", "$i", 1000L + i); sync() }
+        val kept = SaveBackup.all()
+        assertEquals(SaveBackup.KEEP_AUTO, kept.size)
+        assertEquals("${SaveBackup.KEEP_AUTO + 1}", File(kept.first().dir, "file1.rpgsave").readText())
+    }
+
+    @Test fun ourOwnFileStaysHere() {
+        here("nwcompat.json", "{}", 1000)
+        sync()
+        assertEquals(emptySet<String>(), steam.keys)
+        assertTrue(!SaveCloud.localChanged(save, prefs))
     }
 
     @Test fun aPickForOlderSavesAsksAgain() {
         val c = clash()
         onSteam("file1.rpgsave", "pc later", 4000)
-        assertNotNull(sync(pick = SaveCloud.Pick(SaveCloud.Side.DEVICE, c)).clash)
+        assertNotNull(sync(pick = SaveCloud.Pick(SteamCloudSaves.Side.DEVICE, c)).clash)
         assertEquals("pc later", steamText("file1.rpgsave"))
         assertEquals("thor", hereText("file1.rpgsave"))
     }

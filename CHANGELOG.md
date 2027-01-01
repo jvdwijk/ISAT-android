@@ -3,6 +3,13 @@
 Each release on GitHub uses its section here as its notes (`tools/release.sh`). Write new
 changes under `## Unreleased`; rename it to `## [<version>] - <date>` when releasing.
 
+## Unreleased
+
+- Cloud saves: before your saves go to Steam, the ones they replace there are kept in BACKUPS too
+  (the newest 10).
+- Signing in, downloading and syncing with Steam now use the same code as my other Thor apps.
+  You stay signed in.
+
 ## [0.4.0] - 2027-01-01
 
 - Cloud saves: when your saves changed both on this device and on Steam, the app now asks which to keep.

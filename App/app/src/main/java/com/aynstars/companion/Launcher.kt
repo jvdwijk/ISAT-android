@@ -65,6 +65,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import thor.steam.SteamCloudSaves
 
 /*
  * The launcher (player's pick, 2026-12-12): in the game's look, one big PLAY that the
@@ -689,7 +690,7 @@ fun ClashPage(gameDir: String, clash: SaveCloud.Clash) {
     BackHandler(onBack = later)
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(50); runCatching { first.requestFocus() } }
     @Composable
-    fun side(title: String, time: Long, slots: Int, newest: Boolean, button: String, side: SaveCloud.Side, modifier: Modifier, focus: FocusRequester?) =
+    fun side(title: String, time: Long, slots: Int, newest: Boolean, button: String, side: SteamCloudSaves.Side, modifier: Modifier, focus: FocusRequester?) =
         Card(title, modifier) {
             Text("Saved " + whenText(time), fontSize = 20.sp)
             Line(slotsText(slots) + if (newest) " · newest" else "", if (newest) Good else Dim)
@@ -706,8 +707,8 @@ fun ClashPage(gameDir: String, clash: SaveCloud.Clash) {
             Text("WHICH SAVES DO YOU WANT TO KEEP?", fontSize = 22.sp, letterSpacing = 3.sp, textAlign = TextAlign.Center)
             Text("Your saves changed here and on Steam since the last sync.", fontSize = 15.sp, color = Dim, textAlign = TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                side("THIS DEVICE", clash.deviceTime, clash.deviceSlots, clash.deviceTime > clash.steamTime, "KEEP THESE", SaveCloud.Side.DEVICE, Modifier.weight(1f), first)
-                side("STEAM CLOUD", clash.steamTime, clash.steamSlots, clash.steamTime > clash.deviceTime, "KEEP STEAM'S", SaveCloud.Side.STEAM, Modifier.weight(1f), null)
+                side("THIS DEVICE", clash.deviceTime, clash.deviceSlots, clash.deviceTime > clash.steamTime, "KEEP THESE", SteamCloudSaves.Side.DEVICE, Modifier.weight(1f), first)
+                side("STEAM CLOUD", clash.steamTime, clash.steamSlots, clash.steamTime > clash.deviceTime, "KEEP STEAM'S", SteamCloudSaves.Side.STEAM, Modifier.weight(1f), null)
             }
             Text("This goes for all your saves. The ones you don't keep go to BACKUPS first.", fontSize = 15.sp, color = Dim, textAlign = TextAlign.Center)
             IsatButton("DECIDE LATER", onClick = later)
