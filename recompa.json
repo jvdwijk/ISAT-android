@@ -1,16 +1,31 @@
 {
   "$schema": "https://recompa.app/schema/recompa.json",
   "format": 1,
-  "kind": "port",
-  "name": "ISAT-android",
-  "game": "In Stars and Time",
+  "kind": "collection",
+  "name": "In Stars and Time + Prologue",
+  "game": "In Stars and Time and START AGAIN: a prologue",
   "original_platform": "pc",
   "type": "source-port",
   "upstream": "https://github.com/jvdwijk/ISAT-android",
   "license": "MIT",
-  "description": "Runs your own copy of In Stars and Time natively on the top screen, with a spoiler-safe companion on the bottom screen: battles by touch, a map with fog of war, party, pocket and the dialogue so far. Copy the game's www folder to Internal storage/InStarsAndTime/www, or let the app copy it out of GameNative (root).",
+  "description": "Runs your own copies of In Stars and Time and its prologue, START AGAIN START AGAIN START AGAIN, natively on the top screen, with a spoiler-safe companion on the bottom screen. You can have one of the games or both. Download them in the app with your Steam account, or copy each game's www folder to the device.",
   "genres": ["rpg", "adventure"],
   "dual_screen": true,
   "asset_pattern": "(?i)^ISAT-android-v.*\\.apk$",
-  "developer": "jvdwijk"
+  "developer": "jvdwijk",
+  "games": [
+    {
+      "id": "isat",
+      "name": "In Stars and Time",
+      "original_platform": "pc",
+      "art": { "steamgriddb_id": 5322563 },
+      "dual_screen": true
+    },
+    {
+      "id": "prologue",
+      "name": "START AGAIN START AGAIN START AGAIN: a prologue",
+      "original_platform": "pc",
+      "dual_screen": true
+    }
+  ]
 }

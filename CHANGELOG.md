@@ -3,7 +3,7 @@
 Each release on GitHub uses its section here as its notes (`tools/release.sh`). Write new
 changes under `## Unreleased`; rename it to `## [<version>] - <date>` when releasing.
 
-## Unreleased
+## [0.4.0] - 2027-01-01
 
 - Cloud saves: when your saves changed both on this device and on Steam, the app now asks which to keep.
   Before, the newest won without asking. The saves you don't keep go to BACKUPS first.

@@ -2,12 +2,11 @@
 
 [![Tests](https://github.com/jvdwijk/ISAT-android/actions/workflows/tests.yml/badge.svg)](https://github.com/jvdwijk/ISAT-android/actions/workflows/tests.yml)
 
-Play **In Stars and Time** on an Android handheld, with a companion on the second screen, or
-beside the game on a handheld with one screen. Built for the dual-screen **AYN Thor**, and also
-tested on the single-screen **AYN Portal 2**.
+Play **In Stars and Time** and its prologue, **START AGAIN START AGAIN START AGAIN: a prologue**,
+on an Android handheld, with a companion on the second screen, or beside the game on a handheld with
+one screen. One app plays both, and you can have one of the games or both.
 
-It also plays the prologue, **START AGAIN START AGAIN START AGAIN: a prologue**, from the same app.
-You can have one of the games or both.
+Built for the dual-screen **AYN Thor**, and also tested on the single-screen **AYN Portal 2**.
 
 The game runs inside the app on the top screen. The bottom screen (or the side panel) adds what the game doesn't
 show you: battles by touch, a map, your party, your pockets and the dialogue so far.
@@ -18,11 +17,11 @@ show you: battles by touch, a map, your party, your pockets and the dialogue so 
 | **Party** | **Pocket** |
 | ![The party on the bottom screen, one portrait card per member with HP and level](docs/screenshots/party.png) | ![POCKET on the bottom screen: the game's item categories, an item's description and a button per party member to use it](docs/screenshots/pocket.png) |
 
-<sub>Top screen above, bottom screen below, as on the AYN Thor. Shown with the 16:9 Widescreen mod on.</sub>
+<sub>In Stars and Time. Top screen above, bottom screen below, as on the AYN Thor. Shown with the 16:9 Widescreen mod on.</sub>
 
 ## What you get
 
-### Top screen: In Stars and Time itself
+### Top screen: the game itself
 - Runs in the app itself. No PC, no streaming, no Wine.
 - Touch: tap menus, the title, the save list, answers, options and gear. Tap a foe to
   target it.
@@ -53,9 +52,12 @@ On a handheld with one screen the companion shares it with the game:
 
 It only ever shows what your save has already seen, so it won't spoil anything.
 
-### The prologue
-- Pick the game at the top of the start screen: tap it, swipe, or press L2 / R2.
-- Each game has its own folder, saves, backups and mods.
+### Two games
+- Pick the game at the top of the start screen: tap it, swipe, or press L2 / R2. The app opens on
+  the one you picked last.
+- The companion works in both: battles, map, party, pocket and dialogue.
+- Each game has its own folder, saves, backups and mods, so they never mix.
+- The prologue explains its controls with the controller's buttons instead of keyboard keys.
 - The prologue has no achievements or cloud saves on Steam, so its saves stay on the device. They
   are backed up when you press PLAY.
 - Its link to the store page on the title is left out.
@@ -64,7 +66,8 @@ It only ever shows what your save has already seen, so it won't spoil anything.
 - Sign in by scanning a QR code with the Steam app on your phone; your password never
   touches this app. Signing in is optional.
 - Achievements (In Stars and Time) are sent to your own Steam account, with an Achievements screen on the title.
-- Steam Cloud saves (In Stars and Time), shared with the game on your PC.
+- Steam Cloud saves (In Stars and Time), shared with the game on your PC. If your saves changed in
+  both places, the app asks which to keep and backs up the others first.
 - Steam shows you as playing the game you started.
 - Save backups on the device: made by themselves when you press PLAY and your saves changed (the
   newest 10 are kept), or by hand. Pick any of them to restore.
@@ -92,9 +95,12 @@ On first start, give the app **All files access**, then bring the game:
 - **From GameNative (root):** if you installed the game in GameNative, tap LOOK IN GAMENATIVE
   on the setup screen and the app can copy it across for you. Root is only asked for then.
 
-For the prologue, pick it at the top first and do the same. Its folder is
-`Internal storage/StartAgain`, and its Steam folder is
-`START AGAIN START AGAIN START AGAIN A PROLOGUE`.
+For the prologue, pick it at the top first and do the same. Only the folders differ:
+
+| Game | Folder on the device | Folder in Steam |
+|---|---|---|
+| In Stars and Time | `Internal storage/InStarsAndTime` | `In Stars And Time` |
+| The prologue | `Internal storage/StartAgain` | `START AGAIN START AGAIN START AGAIN A PROLOGUE` |
 
 Then press **PLAY**.
 
@@ -138,7 +144,8 @@ else. This app never ships or changes a mod's files.
 
 ### Other mods
 Use **+ ADD ZIP** or **+ ADD FOLDER** on the MODS page, or put the mod's files at
-`Internal storage/InStarsAndTime/mods/<name>/www/…` yourself. Mods the app doesn't know are
+`Internal storage/InStarsAndTime/mods/<name>/www/…` yourself (for the prologue:
+`Internal storage/StartAgain/mods/<name>/www/…`). Mods the app doesn't know are
 marked "may not work". Changes apply the next time you press PLAY.
 
 ## Building from source
@@ -159,7 +166,8 @@ Tests for the page scripts (`asat-parts/`, `asat-mods.js`) need Node 20 or newer
 
 ## Troubleshooting
 - **The app doesn't find the game.** The folder must contain `index.html` and
-  `data/System.json`. Put it at `Internal storage/InStarsAndTime/www`.
+  `data/System.json`. Put it at `Internal storage/InStarsAndTime/www`, or
+  `Internal storage/StartAgain/www` for the prologue.
 - **No update shows.** The start screen checks when you open it, at most once a minute, and
   needs internet. Every version is on the
   [Releases](https://github.com/jvdwijk/ISAT-android/releases) page; what changed is in
@@ -167,15 +175,17 @@ Tests for the page scripts (`asat-parts/`, `asat-mods.js`) need Node 20 or newer
 - **Android asks about "Install unknown apps".** Switch it on for ISAT-android, go back and
   tap UPDATE again.
 - **"signed with a different key"** Your copy was built somewhere else. Uninstall
-  ISAT-android and install the latest release. The game and your saves in
-  `Internal storage/InStarsAndTime` stay; you only sign in to Steam again.
+  ISAT-android and install the latest release. The games and your saves in
+  `Internal storage/InStarsAndTime` and `Internal storage/StartAgain` stay;
+  you only sign in to Steam again.
 - **Where are my saves?** In `Internal storage/InStarsAndTime/www/save`. Backups go to
-  `Internal storage/InStarsAndTime/save-backups`.
+  `Internal storage/InStarsAndTime/save-backups`. The prologue has the same folders in
+  `Internal storage/StartAgain`.
 
 ## How it works
 The full tour for developers is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). In short:
 
-- A Kotlin / Jetpack Compose app. In Stars and Time (RPG Maker MV on NW.js) runs in a WebView
+- A Kotlin / Jetpack Compose app. The games (RPG Maker MV on NW.js) run in a WebView
   on the top screen; [nwcompat](https://github.com/fifomori/nwcompat) stands in for NW.js.
 - `App/app/src/main/assets/asat-parts/` patches the game and sends its state to the app.
 - The companion is an Android `Presentation` on the second display.
@@ -193,10 +203,11 @@ deletes it, together with the saved achievement list of that account.
 
 **What goes online:**
 - **Steam:** your achievements, your Steam Cloud saves (only if cloud saves are on), and
-  "In-Game: In Stars and Time" with play time. Your Steam friends can see that status. Turn
+  "In-Game" with the name of the game you started and your play time. Your Steam
+  friends can see that status. Turn
   it off with SHOW AS PLAYING.
 - **Steam's image server:** the achievement icons.
-- **Steam's download servers:** the game's files, only when you download, check or update the
+- **Steam's download servers:** the games' files, only when you download, check or update the
   game. Checking whether Steam has a newer version uses an anonymous connection: no account,
   nothing about you.
 - **GitHub:** checking whether a newer release exists. Nothing about you is sent.
@@ -217,8 +228,8 @@ assistant. Claude wrote most of the code. I decide what gets built and how it sh
 and I test every change on the AYN Thor while playing. Each commit that Claude worked on
 says so with a `Co-Authored-By: Claude` line.
 
-No AI-generated images are used. The game's art on screen is read from your own copy of
-In Stars and Time.
+No AI-generated images are used. The games' art on screen is read from your own
+copies.
 
 ## Credits
 - [nwcompat](https://github.com/fifomori/nwcompat) by cafeed28 (MIT), runs the game in a WebView.
@@ -228,7 +239,7 @@ In Stars and Time.
 
 ## License
 The code in this repository is under the [MIT License](LICENSE). That covers this app only,
-not the game.
+not the games.
 
-In Stars and Time and everything in it is © insertdisc5. ISAT-android is a player's side
+In Stars and Time, its prologue and everything in them are © insertdisc5. ISAT-android is a player's side
 project and has no connection to insertdisc5 or its publisher.
